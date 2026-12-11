@@ -187,6 +187,14 @@ def test_legal_pages(public, browser):
     assert example.text.lstrip("\ufeff").startswith("port,service,email,name")
 
 
+def test_privacy_policy_matches_gmail_permissions(public, browser, monkeypatch):
+    b = browser()
+    assert "gmail.readonly" in b.get("/privacy").text          # bounce checking allowed: read access disclosed
+    monkeypatch.setattr(public, "allow_bounce_checking", False)
+    text = b.get("/privacy").text
+    assert "gmail.send" in text and "gmail.readonly" not in text and "cannot and do not read" in text
+
+
 # ------------------------------------------------------------------ export and delete
 def test_export_and_delete_own_account(public, browser):
     from app import db as dbmod

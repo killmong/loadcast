@@ -106,13 +106,20 @@ take effect.</p>
 @router.get("/privacy", response_class=HTMLResponse)
 def privacy():
     v = _legal_values()
+    if get_settings().allow_bounce_checking:
+        gmail_scope = ('(<code>gmail.send</code>), and, only if you switch on bounce checking, read access to find '
+                       'delivery-failure notices (<code>gmail.readonly</code>)')
+        reads = ("We read no email except delivery-failure notices, and only when you have switched on bounce "
+                 "checking.")
+    else:
+        gmail_scope = "(<code>gmail.send</code>). It cannot read your email"
+        reads = "We cannot and do not read your email: the only Gmail permission we ask for is to send."
     return page(f"Privacy Policy – {v['product']}", f"""
 <h1>Privacy Policy</h1><p class="muted">{v['product']} ({v['site']}) is run by {v['operator']}, {v['address']}.</p>
 <h2>What we collect</h2><ul>
 <li><b>Your Google profile:</b> name, email address and picture, when you sign in with Google.</li>
 <li><b>Gmail access:</b> with your permission, a token that lets the service send email from your Gmail
-(<code>gmail.send</code>), and, only if you switch on bounce checking, read access to find delivery-failure
-notices (<code>gmail.readonly</code>). The token is stored encrypted.</li>
+{gmail_scope}. The token is stored encrypted.</li>
 <li><b>What you put in:</b> carrier lists, templates, signature, attachments, do-not-email lists, and a log of the
 emails you sent (address, time, result).</li>
 <li><b>Billing:</b> handled by Stripe. We keep your Stripe customer number and plan, never your card.</li>
@@ -123,8 +130,7 @@ history, keep bad and unsubscribed addresses off your lists, bill you, and keep 
 data, show ads, or use your data to train AI models.</p>
 <h2>Google user data</h2><p>{v['product']}'s use and transfer of information received from Google APIs adheres to
 the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data
-Policy</a>, including the Limited Use requirements. We read no email except delivery-failure notices, and only when
-you have switched on bounce checking. No person at {v['operator']} reads your email, except with your permission to
+Policy</a>, including the Limited Use requirements. {reads} No person at {v['operator']} reads your email, except with your permission to
 help with a problem, for security, or when the law requires it.</p>
 <h2>Who else sees it</h2><p>Our hosting provider (which stores the database), Google (which sends your email)
 and Stripe (payments). Each of your teammates sees only their own lists and history.</p>
