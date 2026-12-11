@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     # Those accounts always wait for an admin's approval, whatever the address or signup mode,
     # because nobody has checked that they own the address.
     allow_password_login: bool = True
+    # "Forgot password" emails are sent from this address's connected Gmail. It must be a user of the
+    # site who has connected Gmail. Empty: the first ADMIN_EMAILS address with Gmail connected.
+    # If nobody qualifies, no email goes out and an admin makes the reset link on Users & access.
+    password_reset_sender: str = ""
 
     # Bounce checking needs Google's "read email" permission (gmail.readonly), a restricted scope:
     # outside users can only be given it after Google's yearly security assessment. Turn it off

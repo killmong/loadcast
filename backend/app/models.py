@@ -44,6 +44,10 @@ class User(Base):
     how: Mapped[str] = mapped_column(String(20), default="")               # domain | invite | request | admin | signup | password
     # Set only for people who signed up with email and password (scrypt hash, see security.py).
     password_hash: Mapped[str] = mapped_column(String(300), default="")
+    # One-time password reset link: only its SHA-256 is kept. Cleared when used.
+    reset_token_hash: Mapped[str] = mapped_column(String(64), default="", index=True)
+    reset_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reset_requested_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     request_note: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

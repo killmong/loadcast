@@ -6,9 +6,10 @@ type U = {
   id: number; email: string; name: string; role: string; status: string; how: string; request_note: string;
   created_at: string; last_login_at: string | null; decided_by: string; gmail: boolean; carriers: number; sent: number;
   last_sent: string | null; fixed_admin: boolean; team: string; team_role: string; plan: string;
+  has_password: boolean; reset_requested_at: string | null;
 };
 type Invite = { email: string; invited_by: string; note: string; created_at: string; used_at: string | null };
-type Data = { users: U[]; invites: Invite[]; domains: string[]; me: string };
+type Data = { users: U[]; invites: Invite[]; domains: string[]; me: string; reset_sender: string };
 type Event = { at: string; actor: string; action: string; target: string; detail: string };
 
 const HOW: Record<string, string> = { domain: "company domain", invite: "invited", request: "asked for access", admin: "admin list", signup: "signed up", password: "email & password" };
@@ -31,6 +32,25 @@ export default function AdminPage() {
     post(`/api/admin/users/${u.id}`, { action }).then(() => { toast("Done."); load(); }).catch((e) => toast(e.message, "err"));
   };
 
+  const resetLink = (u: U) => {
+    if (!window.confirm(`Make a new password reset link for ${u.email}? Any earlier link stops working.`)) return;
+    post<{ link: string }>(`/api/admin/users/${u.id}/reset-link`)
+      .then((r) => {
+        navigator.clipboard?.writeText(r.link).catch(() => undefined);
+        window.prompt(`Send this link to ${u.email} yourself. It works once, for 24 hours. (Copied to the clipboard.)`, r.link);
+        load();
+      })
+      .catch((e) => toast(e.message, "err"));
+  };
+  const resetBits = (u: U) =>
+    u.has_password && (
+      <>
+        <button className="btn small" type="button" onClick={() => resetLink(u)}>Reset link</button>{" "}
+      </>
+    );
+  const resetTag = (u: U) =>
+    u.reset_requested_at && <span className="tag" title={fmtDate(u.reset_requested_at)}>asked for a password reset</span>;
+
   if (!data) return <div className="card">Loading…</div>;
   const pending = data.users.filter((u) => u.status === "pending");
   const others = data.users.filter((u) => u.status !== "pending");
@@ -44,6 +64,12 @@ export default function AdminPage() {
           <li>Invited addresses get in straight away when they sign in with that Google account.</li>
           <li>Anyone else who signs in waits below until you approve them.</li>
           <li>People who sign up with an email and password always wait below, even with a company address, because nobody has checked the address is theirs.</li>
+          <li>
+            Forgotten passwords:{" "}
+            {data.reset_sender
+              ? <>reset links are emailed from <b>{data.reset_sender}</b>'s Gmail.</>
+              : <>no admin listed in ADMIN_EMAILS has connected Gmail, so reset links are not emailed. Use “Reset link” next to the person and send it yourself.</>}
+          </li>
         </ul>
       </div>
 
@@ -62,10 +88,11 @@ export default function AdminPage() {
               <tbody>
                 {pending.map((u) => (
                   <tr key={u.id}>
-                    <td><b>{u.email}</b><div className="hint">{[u.name, HOW[u.how] || u.how].filter(Boolean).join(" · ")}</div></td>
+                    <td><b>{u.email}</b> {resetTag(u)}<div className="hint">{[u.name, HOW[u.how] || u.how].filter(Boolean).join(" · ")}</div></td>
                     <td>{u.request_note || <span className="muted">No note</span>}</td>
                     <td className="nowrap">{fmtDate(u.created_at)}</td>
                     <td className="right nowrap">
+                      {resetBits(u)}
                       <button className="btn small primary" type="button" onClick={() => act(u, "approve")}>Approve</button>{" "}
                       <button className="btn small" type="button" onClick={() => act(u, "reject", `Reject ${u.email}?`)}>Reject</button>
                     </td>
@@ -131,7 +158,7 @@ export default function AdminPage() {
                 return (
                   <tr key={u.id}>
                     <td>
-                      <b>{u.email}</b> {u.role === "admin" && <span className="tag">admin</span>}
+                      <b>{u.email}</b> {u.role === "admin" && <span className="tag">admin</span>} {resetTag(u)}
                       <div className="hint">{u.name} · {HOW[u.how] || u.how}{u.gmail ? " · Gmail connected" : ""}
                         {u.team && u.plan !== "internal" ? ` · ${u.team} (${u.plan}${u.team_role === "owner" ? ", owner" : ""})` : ""}</div>
                     </td>
@@ -142,6 +169,7 @@ export default function AdminPage() {
                     <td className="right nowrap">
                       {!self && !u.fixed_admin && (
                         <>
+                          {resetBits(u)}
                           {u.status === "active" ? (
                             <button className="btn small" type="button" onClick={() => act(u, "disable", `Switch off ${u.email}? They are signed out at once and cannot get back in.`)}>Disable</button>
                           ) : (

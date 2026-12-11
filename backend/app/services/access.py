@@ -13,6 +13,10 @@ Email and password (ALLOW_PASSWORD_LOGIN): anyone may sign up, in either mode, b
 waits for an admin, even for domain or admin addresses, because nobody has checked the address is theirs.
 The admin can add the address to the Google app's test users before approving.
 """
+import hashlib
+import html
+import logging
+import secrets
 import time
 from collections import defaultdict, deque
 
@@ -20,9 +24,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
+from datetime import timedelta
+
 from ..models import Invite, User, now
 from ..security import audit, check_password, hash_password
-from . import orgs
+from . import mailbox, orgs
 from . import templates as tp
 
 
@@ -153,5 +159,95 @@ def password_sign_in(db: Session, email: str, password: str) -> User:
     _FAILS.pop(email, None)
     user.last_login_at = now()
     audit(db, email, "sign_in", email, f"{user.status} (password)")
+    db.commit()
+    return user
+
+
+# ------------------------------------------------------------------ forgotten passwords
+log = logging.getLogger(__name__)
+RESET_BY_EMAIL = timedelta(hours=1)
+RESET_BY_ADMIN = timedelta(hours=24)
+
+
+def _digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def reset_link(token):
+    return get_settings().app_url.rstrip("/") + "/reset-password?token=" + token
+
+
+def make_reset_token(user: User, valid_for: timedelta) -> str:
+    """A new one-time token; any earlier one stops working."""
+    token = secrets.token_urlsafe(32)
+    user.reset_token_hash, user.reset_expires_at = _digest(token), now() + valid_for
+    return token
+
+
+def reset_sender(db: Session) -> User | None:
+    s = get_settings()
+    wanted = [s.password_reset_sender.strip().lower()] if s.password_reset_sender.strip() else sorted(s.admins)
+    for email in wanted:
+        u = db.scalar(select(User).where(User.email == email))
+        if u and u.status == "active" and mailbox.is_connected(u):
+            return u
+    return None
+
+
+def request_reset(db: Session, email: str):
+    """'Forgot password'. Returns (user, token) to email, or None. Says nothing to the caller about
+    whether the address exists. The request shows on the admin page either way."""
+    email = email.strip().lower()
+    user = db.scalar(select(User).where(User.email == email))
+    if not user or not user.password_hash or user.status in ("rejected", "disabled"):
+        audit(db, email, "password_reset_refused", email, "no password account")
+        db.commit()
+        return None
+    if user.reset_requested_at and now() - user.reset_requested_at < timedelta(minutes=2):
+        return None  # asked a moment ago: don't flood their inbox
+    user.reset_requested_at = now()
+    token = make_reset_token(user, RESET_BY_EMAIL)
+    audit(db, email, "password_reset_requested", email)
+    db.commit()
+    return user, token
+
+
+def send_reset_email(user_id: int, token: str):
+    """Background task: emails the link from the reset sender's Gmail, if there is one."""
+    from ..db import session_scope
+    s = get_settings()
+    with session_scope() as db:
+        user, sender = db.get(User, user_id), reset_sender(db)
+        if not user:
+            return
+        if not sender:
+            audit(db, "system", "password_reset_not_emailed", user.email, "no admin with Gmail connected")
+            return
+        link = html.escape(reset_link(token))
+        body = (f"<p>Hello{(' ' + html.escape(user.name)) if user.name else ''},</p>"
+                f"<p>Someone asked to reset the password for your {html.escape(s.product_name)} account "
+                f"({html.escape(user.email)}). To choose a new password, open this link within the next hour:</p>"
+                f'<p><a href="{link}">{link}</a></p>'
+                "<p>If you did not ask for this, ignore this email; your password stays the same.</p>")
+        try:
+            mailbox.make_client(sender).send_mail(user.email, f"Reset your {s.product_name} password", body,
+                                                  to_name=user.name)
+            audit(db, sender.email, "password_reset_emailed", user.email)
+        except Exception as e:  # noqa: BLE001 - shown to admins in the audit log
+            log.warning("password reset email failed: %s", e)
+            audit(db, sender.email, "password_reset_not_emailed", user.email, str(e)[:300])
+
+
+def reset_password(db: Session, token: str, password: str) -> User:
+    user = db.scalar(select(User).where(User.reset_token_hash == _digest(token))) if token else None
+    if not user or not user.reset_expires_at or user.reset_expires_at < now():
+        raise AccessRefused("bad_token")
+    if user.status in ("rejected", "disabled"):
+        raise AccessRefused("bad_token")
+    user.password_hash = hash_password(password)
+    user.reset_token_hash, user.reset_expires_at, user.reset_requested_at = "", None, None
+    user.last_login_at = now()
+    _FAILS.pop(user.email, None)
+    audit(db, user.email, "password_reset", user.email)
     db.commit()
     return user

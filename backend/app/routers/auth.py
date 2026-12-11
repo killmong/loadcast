@@ -3,7 +3,7 @@ import html
 import secrets
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -102,6 +102,7 @@ _PASSWORD_ERRORS = {
     "exists": "There is already an account for this email address. Sign in instead.",
     "bad_password": "Wrong email or password.",
     "too_many": "Too many wrong tries. Wait 15 minutes and try again.",
+    "bad_token": "This reset link has expired or was already used. Ask for a new one.",
 }
 
 
@@ -139,6 +140,42 @@ def password_login(body: PasswordSignIn, request: Request, db: Session = Depends
         user = access.password_sign_in(db, body.email, body.password)
     except access.AccessRefused as e:
         raise UserError(_PASSWORD_ERRORS.get(e.code, "Sign-in failed.")) from None
+    login_session(request, user)
+    return {"ok": True}
+
+
+class ForgotIn(BaseModel):
+    email: str = Field(..., max_length=254)
+
+
+class ResetIn(BaseModel):
+    token: str = Field(..., max_length=200)
+    password: str = Field(..., max_length=200)
+
+
+@router.post("/auth/password/forgot")
+def password_forgot(body: ForgotIn, request: Request, tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    check_csrf(request)
+    if not get_settings().allow_password_login:
+        raise UserError(_PASSWORD_ERRORS["password_off"])
+    if not EMAIL_RE.fullmatch(body.email.strip()):
+        raise UserError("Type a valid email address.")
+    found = access.request_reset(db, body.email)
+    if found:
+        user, token = found
+        tasks.add_task(access.send_reset_email, user.id, token)
+    return {"ok": True}
+
+
+@router.post("/auth/password/reset")
+def password_reset(body: ResetIn, request: Request, db: Session = Depends(get_db)):
+    check_csrf(request)
+    if len(body.password) < access.MIN_PASSWORD:
+        raise UserError(f"Use a password of at least {access.MIN_PASSWORD} characters.")
+    try:
+        user = access.reset_password(db, body.token, body.password)
+    except access.AccessRefused as e:
+        raise UserError(_PASSWORD_ERRORS.get(e.code, "Reset failed.")) from None
     login_session(request, user)
     return {"ok": True}
 

@@ -206,3 +206,4 @@ a.pill { text-decoration:none; }
 .or-line { display:flex; align-items:center; gap:12px; margin:22px 0 16px; color:var(--muted, #8a8275); font-size:13px; }
 .or-line::before, .or-line::after { content:""; flex:1; border-top:1px solid currentColor; opacity:.35; }
 .linkbtn { background:none; border:0; padding:0; color:var(--primary); font:inherit; cursor:pointer; text-decoration:underline; }
+.notice.ok { background:color-mix(in srgb, var(--ok) 14%, transparent); color:var(--ok); }

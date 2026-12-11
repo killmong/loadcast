@@ -86,3 +86,68 @@ def test_too_many_wrong_tries(browser):
     r = login(b, "t@y.com", "correct horse")
     assert r.status_code == 400 and "Too many" in r.json()["detail"]
     access._FAILS.clear()
+
+
+# ------------------------------------------------------------------ forgotten passwords
+def _reset_token_from_outbox():
+    from app.core.google import FakeMailClient
+    msg = FakeMailClient.outbox[-1]
+    text = str(msg)
+    i = text.index("token=") + len("token=")
+    return text[i:].split('"')[0].split("<")[0].split()[0]
+
+
+def test_forgot_password_emails_link_from_admin(browser):
+    from app.core.google import FakeMailClient
+    admin = browser()
+    admin.sign_in("boss@sgrlogistics.us")  # an ADMIN_EMAILS address; fake mail counts as connected
+    assert signup(browser(), "f@y.com").status_code == 200
+
+    b = browser()
+    _csrf(b)
+    assert b.post("/auth/password/forgot", json={"email": "F@y.com"}).status_code == 200
+    assert len(FakeMailClient.outbox) == 1
+    token = _reset_token_from_outbox()
+
+    assert login(browser(), "f@y.com", "correct horse").status_code == 200  # old one works until reset
+    r = b.post("/auth/password/reset", json={"token": token, "password": "brand new pass"})
+    assert r.status_code == 200, r.text
+    _csrf(b)
+    assert b.me()["email"] == "f@y.com"
+    assert login(browser(), "f@y.com", "correct horse").status_code == 400
+    assert login(browser(), "f@y.com", "brand new pass").status_code == 200
+    # the link works once
+    c = browser()
+    _csrf(c)
+    assert "expired" in c.post("/auth/password/reset", json={"token": token, "password": "another pass"}).json()["detail"]
+
+
+def test_forgot_password_says_nothing_about_unknown_addresses(browser):
+    from app.core.google import FakeMailClient
+    browser().sign_in("boss@sgrlogistics.us")
+    browser().sign_in("ann@sgrlogistics.us")  # Google account, no password
+    for email in ("nobody@y.com", "ann@sgrlogistics.us"):
+        b = browser()
+        _csrf(b)
+        assert b.post("/auth/password/forgot", json={"email": email}).status_code == 200
+    assert FakeMailClient.outbox == []
+
+
+def test_admin_reset_link(browser):
+    assert signup(browser(), "g@y.com").status_code == 200
+    admin = browser()
+    admin.sign_in("boss@sgrlogistics.us")
+    users = admin.get("/api/admin/users").json()["users"]
+    g = next(u for u in users if u["email"] == "g@y.com")
+    boss = next(u for u in users if u["email"] == "boss@sgrlogistics.us")
+    assert g["has_password"] and admin.post(f"/api/admin/users/{boss['id']}/reset-link").status_code == 400
+    link = admin.post(f"/api/admin/users/{g['id']}/reset-link").json()["link"]
+    token = link.split("token=")[1]
+    b = browser()
+    _csrf(b)
+    assert b.post("/auth/password/reset", json={"token": token, "password": "admin made it"}).status_code == 200
+    assert login(browser(), "g@y.com", "admin made it").status_code == 200
+    # ordinary users cannot make links
+    u = browser()
+    u.sign_in("ann@sgrlogistics.us")
+    assert u.post(f"/api/admin/users/{g['id']}/reset-link").status_code == 403

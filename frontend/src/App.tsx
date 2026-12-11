@@ -13,6 +13,7 @@ import TeamPage from "./pages/Team";
 import ThemeToggle from "./components/ThemeToggle";
 import TemplatesPage from "./pages/Templates";
 import WaitingPage from "./pages/Waiting";
+import ResetPasswordPage from "./pages/ResetPassword";
 
 export default function App() {
   const [session, setSession] = useState<SessionInfo | null>(null);
@@ -55,7 +56,8 @@ export default function App() {
 
   const me = session.user;
   let body;
-  if (!me) body = <SignInPage session={session} />;
+  if (window.location.pathname === "/reset-password") body = <ResetPasswordPage productName={session.product_name} />;
+  else if (!me) body = <SignInPage session={session} />;
   else if (me.status !== "active") body = <WaitingPage me={me} refresh={refresh} />;
   else
     body = (

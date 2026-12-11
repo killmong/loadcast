@@ -9,7 +9,7 @@ from ..core.htmltools import EMAIL_RE
 from ..db import get_db
 from ..models import AuditEvent, Carrier, Invite, SendLog, User, now
 from ..security import UserError, admin_user, audit
-from ..services import mailbox, orgs, plans
+from ..services import access, mailbox, orgs, plans
 from ..services.lists import iso
 
 router = APIRouter(prefix="/api/admin")
@@ -19,6 +19,7 @@ def user_json(u: User, stats):
     carriers, sent, last = stats.get(u.id, (0, 0, None))
     return {"id": u.id, "email": u.email, "name": u.name, "role": u.role, "status": u.status, "how": u.how,
             "request_note": u.request_note, "created_at": iso(u.created_at), "last_login_at": iso(u.last_login_at),
+            "has_password": bool(u.password_hash), "reset_requested_at": iso(u.reset_requested_at),
             "decided_by": u.decided_by, "decided_at": iso(u.decided_at), "gmail": mailbox.is_connected(u),
             "carriers": carriers, "sent": sent, "last_sent": iso(last),
             "fixed_admin": u.email in get_settings().admins,
@@ -37,7 +38,8 @@ def users(admin: User = Depends(admin_user), db: Session = Depends(get_db)):
     return {"users": [user_json(u, stats) for u in rows],
             "invites": [{"email": i.email, "invited_by": i.invited_by, "note": i.note, "created_at": iso(i.created_at),
                          "used_at": iso(i.used_at)} for i in invites],
-            "domains": sorted(get_settings().domains), "me": admin.email}
+            "domains": sorted(get_settings().domains), "me": admin.email,
+            "reset_sender": (lambda u: u.email if u else "")(access.reset_sender(db))}
 
 
 class UserAction(BaseModel):
@@ -79,6 +81,20 @@ def act(user_id: int, body: UserAction, admin: User = Depends(admin_user), db: S
     audit(db, admin.email, a, u.email)
     db.commit()
     return {"ok": True}
+
+
+@router.post("/users/{user_id}/reset-link")
+def make_reset_link(user_id: int, admin: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """A one-time link (24 hours) the admin sends to the person themselves."""
+    u = db.get(User, user_id)
+    if not u:
+        raise UserError("That user no longer exists.")
+    if not u.password_hash:
+        raise UserError("This person signs in with Google, so there is no password to reset.")
+    token = access.make_reset_token(u, access.RESET_BY_ADMIN)
+    audit(db, admin.email, "password_reset_link", u.email)
+    db.commit()
+    return {"link": access.reset_link(token)}
 
 
 @router.delete("/users/{user_id}")

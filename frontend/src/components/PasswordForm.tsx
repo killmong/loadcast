@@ -2,8 +2,11 @@ import { useState, type FormEvent } from "react";
 import { post } from "../api";
 
 // Email and password sign-in / sign-up. New accounts wait for an admin to approve them.
-export default function PasswordForm({ startWith = "signin" }: { startWith?: "signin" | "signup" }) {
-  const [mode, setMode] = useState(startWith);
+type Mode = "signin" | "signup" | "forgot";
+
+export default function PasswordForm({ startWith = "signin" }: { startWith?: Mode }) {
+  const [mode, setMode] = useState<Mode>(startWith);
+  const [sent, setSent] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -12,10 +15,23 @@ export default function PasswordForm({ startWith = "signin" }: { startWith?: "si
   const [busy, setBusy] = useState(false);
   const signup = mode === "signup";
 
+  const go = (m: Mode) => {
+    setMode(m);
+    setErr("");
+    setSent(false);
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setErr("");
+    if (mode === "forgot") {
+      post("/auth/password/forgot", { email })
+        .then(() => setSent(true))
+        .catch((x) => setErr(x.message))
+        .finally(() => setBusy(false));
+      return;
+    }
     const body = signup ? { email, password, name, note } : { email, password };
     post(signup ? "/auth/password/signup" : "/auth/password/login", body)
       .then(() => window.location.assign("/"))
@@ -24,6 +40,31 @@ export default function PasswordForm({ startWith = "signin" }: { startWith?: "si
         setBusy(false);
       });
   };
+
+  if (mode === "forgot")
+    return (
+      <form className="pw-form" onSubmit={submit}>
+        <p className="hint" style={{ marginTop: 0 }}>Type the email address you signed up with and we will email you a link to choose a new password.</p>
+        <label className="field">
+          <span>Email</span>
+          <input type="email" required autoComplete="email" value={email} onChange={(e) => { setEmail(e.target.value); setSent(false); }} />
+        </label>
+        {err && <div className="notice err">{err}</div>}
+        {sent ? (
+          <div className="notice ok">
+            If there is an account with a password for {email}, a reset link is on its way. It works for one hour. Check your spam folder too.
+            No email after a few minutes? Ask your admin for a reset link.
+          </div>
+        ) : (
+          <button className="btn primary" type="submit" disabled={busy} style={{ width: "100%" }}>
+            {busy ? "Please wait…" : "Email me a reset link"}
+          </button>
+        )}
+        <p className="hint" style={{ textAlign: "center" }}>
+          <button type="button" className="linkbtn" onClick={() => go("signin")}>Back to sign in</button>
+        </p>
+      </form>
+    );
 
   return (
     <form className="pw-form" onSubmit={submit}>
@@ -42,6 +83,11 @@ export default function PasswordForm({ startWith = "signin" }: { startWith?: "si
           onChange={(e) => setPassword(e.target.value)}
         />
         {signup && <span className="hint">At least 8 characters.</span>}
+        {!signup && (
+          <span className="hint">
+            <button type="button" className="linkbtn" onClick={() => go("forgot")}>Forgot password?</button>
+          </span>
+        )}
       </label>
       {signup && (
         <>
@@ -61,7 +107,7 @@ export default function PasswordForm({ startWith = "signin" }: { startWith?: "si
       </button>
       <p className="hint" style={{ textAlign: "center" }}>
         {signup ? "Already have an account? " : "New here? "}
-        <button type="button" className="linkbtn" onClick={() => { setMode(signup ? "signin" : "signup"); setErr(""); }}>
+        <button type="button" className="linkbtn" onClick={() => go(signup ? "signin" : "signup")}>
           {signup ? "Sign in" : "Create an account"}
         </button>
       </p>
