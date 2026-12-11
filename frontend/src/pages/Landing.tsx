@@ -67,13 +67,13 @@ export default function Landing({ session, error }: { session: SessionInfo; erro
           const statuses = gsap.utils.toArray<HTMLElement>(".lp-live .st");
           const live = gsap.timeline({ repeat: -1, repeatDelay: 1.5, delay: 1.2 });
           live
-            .set(statuses, { text: "Queued", backgroundColor: "#eef1f5", color: "#5f6b7e" })
+            .set(statuses, { text: "Queued", backgroundColor: "#f0ece4", color: "#6b665c" })
             .set(".lp-live .count", { text: "0 of 5 sent" })
             .set(".lp-live .lp-prog i", { scaleX: 0 })
             .set(".lp-live .fly", { autoAlpha: 0, x: 0, y: 0 });
           statuses.forEach((st, i) => {
             live
-              .to(st, { text: "Sending…", backgroundColor: "#e9f0fb", color: "#1f5fbf", duration: 0.25 }, "+=0.35")
+              .to(st, { text: "Sending…", backgroundColor: "#faede6", color: "#b4532f", duration: 0.25 }, "+=0.35")
               .to(".lp-live .fly", { autoAlpha: 1, duration: 0.01 })
               .fromTo(".lp-live .fly", { x: 0, y: 0, scale: 1 }, { x: 140, y: -70, scale: 0.4, autoAlpha: 0, duration: 0.6, ease: "power2.in" })
               .to(st, { text: "Sent ✓", backgroundColor: "#e5f5ec", color: "#1c7c46", duration: 0.25 }, "<0.3")
@@ -119,7 +119,7 @@ export default function Landing({ session, error }: { session: SessionInfo; erro
             // 2. pick port and load
             next(1);
             tl.fromTo(".s2 .search b", { text: "" }, { text: "Houston", duration: 0.5, ease: "none" })
-              .to(".s2 .chip.on", { backgroundColor: "#1f5fbf", color: "#fff", borderColor: "#1f5fbf", duration: 0.25 });
+              .to(".s2 .chip.on", { backgroundColor: "#b4532f", color: "#fff", borderColor: "#b4532f", duration: 0.25 });
             gsap.utils.toArray<HTMLElement>(".s2 [data-type]").forEach((el) => {
               tl.fromTo(el, { text: "" }, { text: el.dataset.type!, duration: 0.35, ease: "none" });
             });
@@ -150,6 +150,15 @@ export default function Landing({ session, error }: { session: SessionInfo; erro
             });
           }
 
+          // ---- spreadsheet format: the required / optional tags pop in once the tables are on screen
+          gsap.from(".lp-fmt .tag", {
+            scale: 0, autoAlpha: 0, stagger: 0.08, duration: 0.4, ease: "back.out(3)",
+            scrollTrigger: { trigger: ".lp-fmt-grid", start: "top 70%", once: true },
+          });
+          gsap.fromTo(".lp-fmt .xl .req", { backgroundColor: "rgba(217,119,87,0)" },
+            { backgroundColor: "rgba(217,119,87,0.14)", duration: 0.6, delay: 0.5,
+              scrollTrigger: { trigger: ".lp-fmt-grid", start: "top 70%", once: true } });
+
           // ---- feature cards, pricing, FAQ: rise in as they scroll into view
           ScrollTrigger.batch(".lp-rise", {
             start: "top 88%",
@@ -169,6 +178,7 @@ export default function Landing({ session, error }: { session: SessionInfo; erro
           <a className="lp-logo" href="#top">{session.product_name}</a>
           <div className="lp-links">
             <a href="#how">How it works</a>
+            <a href="#format">Your spreadsheet</a>
             <a href="#features">Features</a>
             {session.plans.length > 0 && <a href="#pricing">Pricing</a>}
             <a href="#faq">FAQ</a>
@@ -286,6 +296,69 @@ export default function Landing({ session, error }: { session: SessionInfo; erro
               <div className="sentbox">📨 All 4 are in your Gmail <b>Sent</b> folder. Replies come to your inbox.</div>
             </Scene>
           </div>
+        </div>
+      </section>
+
+      <section className="lp-section lp-fmt" id="format">
+        <div className="lp-wrap">
+          <div className="lp-eyebrow dark center">Before you start</div>
+          <h2 className="center">Use the spreadsheet you already have</h2>
+          <p className="lp-lead center">
+            Upload an Excel (.xlsx) or CSV file up to 10 MB. Either of these two layouts works, and you see exactly what was found before
+            anything is saved.
+          </p>
+
+          <div className="lp-fmt-grid">
+            <div className="lp-fmt-card lp-rise">
+              <h3>Layout 1 · A simple list</h3>
+              <p>One row per carrier and service. Only the email column is required.</p>
+              <div className="xl">
+                <div className="xl-row xl-head">
+                  <span>Port <i className="tag opt">optional</i></span>
+                  <span>Service <i className="tag opt">optional</i></span>
+                  <span className="req">Email <i className="tag must">required</i></span>
+                  <span>Name <i className="tag opt">optional</i></span>
+                </div>
+                {[["Savannah, GA", "Hazmat", "dispatch@abctrucking.com", "ABC Trucking"],
+                  ["Savannah, GA", "Overweight", "dispatch@abctrucking.com", "ABC Trucking"],
+                  ["Port of Houston", "General", "loads@gulffreight.com; ops@gulffreight.com", "Gulf Freight"],
+                  ["Charleston, SC", "", "Lone Star Haul <ops@lonestarhaul.com>", ""]].map((r, i) => (
+                  <div className="xl-row" key={i}>{r.map((c, j) => <span key={j} className={j === 2 ? "req" : ""}>{c || <em>empty</em>}</span>)}</div>
+                ))}
+              </div>
+              <p className="lp-small">Header names can vary: <b>Port</b> can be Location, City, Terminal or Market; <b>Service</b> can be Type or
+                Category; <b>Name</b> can be Carrier, Company or Contact.</p>
+            </div>
+
+            <div className="lp-fmt-card lp-rise">
+              <h3>Layout 2 · One sheet per port</h3>
+              <p>The sheet name is the port. Each column is a service, and each cell holds one or more emails.</p>
+              <div className="xl">
+                <div className="xl-row xl-head three">
+                  <span>Hazmat</span><span>Overweight</span><span>Reefer</span>
+                </div>
+                {[["dispatch@abctrucking.com", "dispatch@abctrucking.com", "cold@polarhaul.com"],
+                  ["loads@gulffreight.com", "heavy@bigrig.com", ""],
+                  ["", "ops@lonestarhaul.com", ""]].map((r, i) => (
+                  <div className="xl-row three" key={i}>{r.map((c, j) => <span key={j}>{c || <em>empty</em>}</span>)}</div>
+                ))}
+                <div className="xl-tabs"><span className="on">Savannah, GA</span><span>Houston</span><span>Charleston, SC</span></div>
+              </div>
+              <p className="lp-small">Hidden sheets are skipped. "Port of Savannah" is read as Savannah.</p>
+            </div>
+          </div>
+
+          <ul className="lp-rules">
+            {[["Several emails in one cell", "Separate them with commas, semicolons or new lines."],
+              ["Names next to emails", "“ABC Trucking <dispatch@abc.com>” fills in the carrier name for you."],
+              ["No service column?", "Those carriers go under General."],
+              ["No port column?", "Type the port when you upload, and it is used for every row."],
+              ["Duplicates", "The same email at the same port and service is kept once."],
+              ["Nothing is lost", "You check the result before saving, and Undo puts the old list back."]].map(([t, d]) => (
+              <li className="lp-rise" key={t}><b>{t}</b><span>{d}</span></li>
+            ))}
+          </ul>
+          <p className="center"><a className="lp-btn" href="/example-carrier-list.csv" download>Download an example file (CSV)</a></p>
         </div>
       </section>
 

@@ -1,4 +1,4 @@
-"""SGR Mailer web server: the API, Google sign-in, and the built web pages."""
+"""Loadcast web server: the API, Google sign-in, and the built web pages."""
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path

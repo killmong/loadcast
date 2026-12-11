@@ -1,4 +1,6 @@
-# SGR Mailer
+# Loadcast
+
+(Formerly SGR Mailer. The name shown on the site comes from `PRODUCT_NAME`.)
 
 A website for emailing carriers at a chosen port from your own Gmail. It's the multi-user version
 of Carrier Mailer: several people use it at the same time, each with their own data.

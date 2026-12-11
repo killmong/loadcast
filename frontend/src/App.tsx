@@ -23,6 +23,7 @@ export default function App() {
     try {
       const s = await get<SessionInfo>("/api/session");
       setCsrf(s.csrf);
+      document.title = s.product_name;
       setSession(s);
       setLoadError("");
     } catch (e) {

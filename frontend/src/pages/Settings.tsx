@@ -10,7 +10,7 @@ const ERRORS: Record<string, string> = {
   failed: "Google could not complete the connection. Please try again.",
   wrong_account: "You chose a different Google account. Connect the account you signed in with.",
   no_send_scope: 'Permission to send email was not ticked. Try again and allow "Send email on your behalf".',
-  no_refresh: "Google did not give lasting access. Remove SGR Mailer at myaccount.google.com/permissions, then connect again.",
+  no_refresh: "Google did not give lasting access. Remove this app at myaccount.google.com/permissions, then connect again.",
 };
 
 export default function SettingsPage() {
@@ -46,7 +46,7 @@ export default function SettingsPage() {
             {gmail.bounce_allowed && <p>
               Bounce checking: <b>{gmail.bounces ? "on" : "off"}</b>.{" "}
               {gmail.bounces
-                ? 'SGR Mailer opens only "Undeliverable" notices in your inbox to take bad addresses off your list. Your other emails are not read.'
+                ? session.product_name + ' opens only "Undeliverable" notices in your inbox to take bad addresses off your list. Your other emails are not read.'
                 : 'Turn it on so "Undeliverable" replies take bad addresses off your list automatically. It needs permission to read your inbox; only bounce notices are opened.'}
             </p>}
             <div className="actions">
@@ -60,7 +60,7 @@ export default function SettingsPage() {
         ) : (
           <>
             <p>
-              To send, allow SGR Mailer to send email from <b>{me.email}</b>. Emails go out from your own Gmail and appear in your "Sent"
+              To send, allow {session.product_name} to send email from <b>{me.email}</b>. Emails go out from your own Gmail and appear in your "Sent"
               folder. You can disconnect at any time.
             </p>
             <div className="actions">

@@ -18,7 +18,7 @@ export default function WaitingPage({ me, refresh }: { me: Me; refresh: () => Pr
     return (
       <main>
         <div className="card center-card">
-          <div className="logo">SGR Mailer</div>
+          <div className="logo">{document.title}</div>
           <div className="notice err">
             {me.status === "disabled"
               ? "Your account has been switched off by an admin."
@@ -37,7 +37,7 @@ export default function WaitingPage({ me, refresh }: { me: Me; refresh: () => Pr
       <div className="card center-card" style={{ textAlign: "left" }}>
         <div className="logo" style={{ textAlign: "center" }}>Waiting for approval</div>
         <p>
-          Thanks, <b>{me.email}</b>. An SGR Logistics admin needs to approve your account before you can use SGR Mailer.
+          Thanks, <b>{me.email}</b>. An SGR Logistics admin needs to approve your account before you can use {document.title}.
           This page updates once you are approved.
         </p>
         <label className="field">

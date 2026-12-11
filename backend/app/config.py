@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     # "private": one company (the original SGR set-up: domain staff, invites, approved requests).
     # "public": anyone with a verified Google account signs up and gets their own team on the Free plan.
     signup_mode: str = "private"
-    product_name: str = "SGR Mailer"
+    product_name: str = "Loadcast"
     # Who runs the site: shown on the terms and privacy pages.
     operator_name: str = "SGR Logistics"
     operator_address: str = ""

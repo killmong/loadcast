@@ -4,13 +4,14 @@ import json
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..db import get_db
 from ..models import User
 from ..services import billing
+from ..services.carriers import EXAMPLE_CSV
 from ..services import unsubscribe as unsub
 
 router = APIRouter()
@@ -19,9 +20,9 @@ log = logging.getLogger("sgrmailer.public")
 _PAGE = """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
 <style>body{{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:720px;margin:48px auto;
-padding:0 20px;color:#1f2937;line-height:1.6}}h1{{font-size:26px}}h2{{font-size:18px;margin-top:28px}}
-button{{font-size:16px;padding:10px 18px;border-radius:8px;border:0;background:#1d4ed8;color:#fff;cursor:pointer}}
-.muted{{color:#6b7280;font-size:14px}}</style>
+padding:0 20px;color:#1f1e1b;line-height:1.6}}h1{{font-size:26px}}h2{{font-size:18px;margin-top:28px}}
+button{{font-size:16px;padding:10px 18px;border-radius:8px;border:0;background:#b4532f;color:#fff;cursor:pointer}}
+.muted{{color:#6b665c;font-size:14px}}</style>
 <body>{body}</body></html>"""
 
 
@@ -57,6 +58,13 @@ def unsubscribe_now(token: str, db: Session = Depends(get_db)):
     unsub.unsubscribe(db, *found)
     return page("Unsubscribed", f"<h1>You're unsubscribed</h1><p><b>{html.escape(found[1])}</b> will not get "
                 "these emails any more.</p>")
+
+
+@router.get("/example-carrier-list.csv")
+def example_list():
+    """The example carrier list, for the landing page (signed-in users get it on the Carrier list page)."""
+    return Response(EXAMPLE_CSV, media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="carrier_list_example.csv"'})
 
 
 # ------------------------------------------------------------------ terms and privacy

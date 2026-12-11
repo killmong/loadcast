@@ -182,6 +182,9 @@ def test_legal_pages(public, browser):
     terms, privacy = b.get("/terms"), b.get("/privacy")
     assert terms.status_code == privacy.status_code == 200
     assert "CAN-SPAM" in terms.text and "Limited Use" in privacy.text and "help@mailer.test" in privacy.text
+    example = b.get("/example-carrier-list.csv")
+    assert example.status_code == 200 and "attachment" in example.headers["content-disposition"]
+    assert example.text.lstrip("\ufeff").startswith("port,service,email,name")
 
 
 # ------------------------------------------------------------------ export and delete
