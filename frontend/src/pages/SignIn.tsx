@@ -1,6 +1,7 @@
 import type { SessionInfo } from "../api";
+import Landing from "./Landing";
 
-const MESSAGES: Record<string, string> = {
+export const MESSAGES: Record<string, string> = {
   denied: "Sign-in was cancelled.",
   state: "The sign-in took too long or was started in another tab. Please try again.",
   failed: "Google could not complete the sign-in. Please try again.",
@@ -48,43 +49,3 @@ export default function SignInPage({ session }: { session: SessionInfo }) {
   );
 }
 
-function Landing({ session, error }: { session: SessionInfo; error: string }) {
-  return (
-    <main className="landing">
-      <div className="card" style={{ textAlign: "center", padding: "32px 28px" }}>
-        <div className="logo">{session.product_name}</div>
-        <h1>Email the right carriers at any port, from your own Gmail.</h1>
-        <p className="muted" style={{ fontSize: 16 }}>
-          Keep your carrier list by port and service, fill in a load once, and send a personal email to every carrier that serves it. Emails go
-          out one by one from your Gmail, with unsubscribe links, bounce clean-up and daily limits that keep your mailbox safe.
-        </p>
-        {error && <div className="notice err">{MESSAGES[error] || "Sign-in failed. Please try again."}</div>}
-        <p style={{ margin: "22px 0 8px" }}>
-          <a className="gbtn" href="/auth/login">
-            <GoogleLogo /> Start free with Google
-          </a>
-        </p>
-        <p className="hint">
-          By signing in you agree to the <a href="/terms">Terms of Service</a> and <a href="/privacy">Privacy Policy</a>. Signing in only
-          shares your name and email address.
-        </p>
-        {session.dev_login && <div className="notice warn">Test mode: sign-in does not use Google (DEV_LOGIN is on).</div>}
-      </div>
-      {session.plans.length > 0 && (
-        <div className="plans">
-          {session.plans.map((p) => (
-            <div key={p.plan} className="plan">
-              <h3>{p.name}</h3>
-              <div><span className="price">{p.price}</span><span className="per">{p.per}</span></div>
-              <ul>{p.points.map((x) => <li key={x}>{x}</li>)}</ul>
-            </div>
-          ))}
-        </div>
-      )}
-      <footer className="site-footer">
-        <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a>
-        {session.support_email && <> · <a href={"mailto:" + session.support_email}>{session.support_email}</a></>}
-      </footer>
-    </main>
-  );
-}
