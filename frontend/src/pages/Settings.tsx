@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { post, fmtDate } from "../api";
 import { useApp } from "../context";
 import { GoogleLogo } from "./SignIn";
+import { ThemeChoice } from "../components/ThemeToggle";
 
 const ERRORS: Record<string, string> = {
   denied: "Connecting Gmail was cancelled.",
@@ -93,6 +94,12 @@ export default function SettingsPage() {
         <button className="btn primary" type="button" onClick={() =>
           post("/api/me/settings", { daily_cap: Number(cap), delay_seconds: Number(delay) }).then(() => { toast("Settings saved."); refresh(); }).catch((e) => toast(e.message, "err"))
         }>Save settings</button>
+      </div>
+
+      <div className="card">
+        <h2>Appearance</h2>
+        <ThemeChoice />
+        <p className="hint">Saved in this browser. "Same as device" follows your computer or phone's light/dark setting.</p>
       </div>
 
       <div className="card">

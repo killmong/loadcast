@@ -58,7 +58,7 @@ export default function HistoryPage() {
                   </tr>
                   {open === c.campaign && (
                     <tr>
-                      <td colSpan={5} style={{ background: "#fbfaf7" }}>
+                      <td colSpan={5} style={{ background: "var(--subtle)" }}>
                         <div className="actions" style={{ margin: "0 0 6px" }}>
                           <button className="btn small" type="button" disabled={!rows.length} onClick={() => downloadCsv(c.campaign)}>⬇ Download as CSV</button>
                         </div>

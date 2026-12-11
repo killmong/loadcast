@@ -6,6 +6,7 @@ import { useGSAP } from "@gsap/react";
 import type { SessionInfo } from "../api";
 import { GoogleLogo, MESSAGES } from "./SignIn";
 import "./landing.css";
+import ThemeToggle from "../components/ThemeToggle";
 
 gsap.registerPlugin(ScrollTrigger, TextPlugin, useGSAP);
 
@@ -182,6 +183,7 @@ export default function Landing({ session, error }: { session: SessionInfo; erro
             <a href="#features">Features</a>
             {session.plans.length > 0 && <a href="#pricing">Pricing</a>}
             <a href="#faq">FAQ</a>
+            <ThemeToggle className="lp-theme" />
             <a className="lp-btn ghost" href="/auth/login">Sign in</a>
           </div>
         </div>

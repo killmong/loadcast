@@ -10,6 +10,7 @@ import SendPage from "./pages/Send";
 import SettingsPage from "./pages/Settings";
 import SignInPage from "./pages/SignIn";
 import TeamPage from "./pages/Team";
+import ThemeToggle from "./components/ThemeToggle";
 import TemplatesPage from "./pages/Templates";
 import WaitingPage from "./pages/Waiting";
 
@@ -148,6 +149,7 @@ function UserMenu() {
   const { me: m, refresh } = useApp();
   return (
     <span className="user-menu">
+      <ThemeToggle />
       <span className="pill" title={m.email}>
         {m.picture ? <img src={m.picture} alt="" referrerPolicy="no-referrer" /> : null}
         {m.name || m.email}
