@@ -37,6 +37,27 @@ def decrypt_json(text):
         return None  # SECRET_KEY changed: the user connects Gmail again
 
 
+# ------------------------------------------------------------------ passwords
+_SCRYPT = {"n": 2 ** 14, "r": 8, "p": 1, "dklen": 32}
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    key = hashlib.scrypt(password.encode(), salt=salt, **_SCRYPT)
+    return "scrypt$" + base64.b64encode(salt).decode() + "$" + base64.b64encode(key).decode()
+
+
+def check_password(password: str, stored: str) -> bool:
+    try:
+        kind, salt, key = stored.split("$")
+        if kind != "scrypt":
+            return False
+        got = hashlib.scrypt(password.encode(), salt=base64.b64decode(salt), **_SCRYPT)
+        return hmac.compare_digest(got, base64.b64decode(key))
+    except (ValueError, TypeError):
+        return False
+
+
 # ------------------------------------------------------------------ session helpers
 def login_session(request: Request, user: User):
     request.session.clear()

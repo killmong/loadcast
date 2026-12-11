@@ -5,13 +5,15 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..core import google
+from ..core.htmltools import EMAIL_RE
 from ..db import get_db
 from ..models import User
-from ..security import active_user, any_user, audit, login_session
+from ..security import UserError, active_user, any_user, audit, check_csrf, login_session
 from ..services import access, mailbox
 
 router = APIRouter()
@@ -90,6 +92,54 @@ def callback(request: Request, db: Session = Depends(get_db), code: str = "", st
 @router.post("/auth/logout")
 def logout(request: Request, user=Depends(any_user)):
     request.session.clear()
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ email and password
+_PASSWORD_ERRORS = {
+    "password_off": "Email and password sign-in is switched off. Sign in with Google instead.",
+    "not_allowed": "This site is for invited people only. Ask an admin to invite your email address.",
+    "exists": "There is already an account for this email address. Sign in instead.",
+    "bad_password": "Wrong email or password.",
+    "too_many": "Too many wrong tries. Wait 15 minutes and try again.",
+}
+
+
+class PasswordSignUp(BaseModel):
+    email: str = Field(..., max_length=254)
+    password: str = Field(..., max_length=200)
+    name: str = Field("", max_length=200)
+    note: str = Field("", max_length=1000)
+
+
+class PasswordSignIn(BaseModel):
+    email: str = Field(..., max_length=254)
+    password: str = Field(..., max_length=200)
+
+
+@router.post("/auth/password/signup")
+def password_signup(body: PasswordSignUp, request: Request, db: Session = Depends(get_db)):
+    check_csrf(request)
+    if not EMAIL_RE.fullmatch(body.email.strip()):
+        raise UserError("Type a valid email address.")
+    if len(body.password) < access.MIN_PASSWORD:
+        raise UserError(f"Use a password of at least {access.MIN_PASSWORD} characters.")
+    try:
+        user = access.register_password(db, body.email, body.password, body.name, body.note)
+    except access.AccessRefused as e:
+        raise UserError(_PASSWORD_ERRORS.get(e.code, "Sign-up failed.")) from None
+    login_session(request, user)
+    return {"ok": True}
+
+
+@router.post("/auth/password/login")
+def password_login(body: PasswordSignIn, request: Request, db: Session = Depends(get_db)):
+    check_csrf(request)
+    try:
+        user = access.password_sign_in(db, body.email, body.password)
+    except access.AccessRefused as e:
+        raise UserError(_PASSWORD_ERRORS.get(e.code, "Sign-in failed.")) from None
+    login_session(request, user)
     return {"ok": True}
 
 

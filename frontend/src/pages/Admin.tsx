@@ -11,7 +11,7 @@ type Invite = { email: string; invited_by: string; note: string; created_at: str
 type Data = { users: U[]; invites: Invite[]; domains: string[]; me: string };
 type Event = { at: string; actor: string; action: string; target: string; detail: string };
 
-const HOW: Record<string, string> = { domain: "company domain", invite: "invited", request: "asked for access", admin: "admin list", signup: "signed up" };
+const HOW: Record<string, string> = { domain: "company domain", invite: "invited", request: "asked for access", admin: "admin list", signup: "signed up", password: "email & password" };
 
 export default function AdminPage() {
   const { toast } = useApp();
@@ -43,11 +43,18 @@ export default function AdminPage() {
           <li>Google Workspace accounts at {data.domains.map((d) => <b key={d}>@{d} </b>)} get in straight away.</li>
           <li>Invited addresses get in straight away when they sign in with that Google account.</li>
           <li>Anyone else who signs in waits below until you approve them.</li>
+          <li>People who sign up with an email and password always wait below, even with a company address, because nobody has checked the address is theirs.</li>
         </ul>
       </div>
 
       <div className="card">
         <h2>Waiting for approval ({pending.length})</h2>
+        {pending.length > 0 && (
+          <p className="hint" style={{ marginTop: 0 }}>
+            Before you approve someone, add their address as a test user in Google Cloud Console (Google Auth Platform → Audience → Test users),
+            or they will not be able to sign in with Google or connect Gmail while the app is in testing.
+          </p>
+        )}
         {pending.length === 0 ? <div className="empty">Nobody is waiting.</div> : (
           <div className="tablewrap">
             <table>
@@ -55,7 +62,7 @@ export default function AdminPage() {
               <tbody>
                 {pending.map((u) => (
                   <tr key={u.id}>
-                    <td><b>{u.email}</b><div className="hint">{u.name}</div></td>
+                    <td><b>{u.email}</b><div className="hint">{[u.name, HOW[u.how] || u.how].filter(Boolean).join(" · ")}</div></td>
                     <td>{u.request_note || <span className="muted">No note</span>}</td>
                     <td className="nowrap">{fmtDate(u.created_at)}</td>
                     <td className="right nowrap">

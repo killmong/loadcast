@@ -204,3 +204,6 @@
 .lp .lp-faq { margin:0; }
 .lp .lp-faq summary { color:var(--ink); }
 .lp .gbtn { color:var(--ink); }
+
+.lp-pw { margin:14px 0 4px; }
+.lp-pw .card { color:var(--text, inherit); }

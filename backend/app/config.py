@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     admin_emails: str = ""
     # When true, anyone else may sign in and ask for access; an admin approves or rejects.
     allow_access_requests: bool = True
+    # When true, people can also sign up with an email address and password instead of Google.
+    # Those accounts always wait for an admin's approval, whatever the address or signup mode,
+    # because nobody has checked that they own the address.
+    allow_password_login: bool = True
 
     # Bounce checking needs Google's "read email" permission (gmail.readonly), a restricted scope:
     # outside users can only be given it after Google's yearly security assessment. Turn it off

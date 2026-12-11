@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { TextPlugin } from "gsap/TextPlugin";
@@ -7,6 +7,7 @@ import type { SessionInfo } from "../api";
 import { GoogleLogo, MESSAGES } from "./SignIn";
 import "./landing.css";
 import ThemeToggle from "../components/ThemeToggle";
+import PasswordForm from "../components/PasswordForm";
 
 gsap.registerPlugin(ScrollTrigger, TextPlugin, useGSAP);
 
@@ -45,6 +46,7 @@ const FAQ = [
 ];
 
 export default function Landing({ session, error }: { session: SessionInfo; error: string }) {
+  const [showPw, setShowPw] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
   useGSAP(
@@ -207,6 +209,15 @@ export default function Landing({ session, error }: { session: SessionInfo; erro
               <a className="gbtn" href="/auth/login"><GoogleLogo /> Start free with Google</a>
               <a className="lp-btn light" href="#how">See how it works</a>
             </div>
+            {session.password_login && (
+              <div className="lp-pw">
+                {!showPw ? (
+                  <button type="button" className="linkbtn" onClick={() => setShowPw(true)}>Or use email and password</button>
+                ) : (
+                  <div className="card" style={{ maxWidth: 420 }}><PasswordForm startWith="signup" /></div>
+                )}
+              </div>
+            )}
             <p className="lp-fine">Free plan, no card needed. By signing in you agree to the <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.</p>
             {session.dev_login && <div className="notice warn">Test mode: sign-in does not use Google (DEV_LOGIN is on).</div>}
           </div>

@@ -35,7 +35,7 @@ h3 { font-size:15px; margin:0; }
 .field { display:block; margin-bottom:14px; }
 .field > span { display:block; font-weight:600; margin-bottom:4px; font-size:14px; }
 .hint { color:var(--muted); font-size:13px; margin:4px 0 0; }
-input[type=text], input[type=email], input[type=number], select, textarea {
+input[type=text], input[type=email], input[type=password], input:not([type]), input[type=number], select, textarea {
   width:100%; padding:9px 11px; border:1px solid var(--border); border-radius:8px; font:inherit; background:var(--card); color:inherit; }
 textarea { min-height:110px; resize:vertical; font-family:Consolas, "Courier New", monospace; font-size:14px; }
 select[size] { padding:4px; }
@@ -200,3 +200,9 @@ a.pill { text-decoration:none; }
 .theme-choice button { border:0; background:var(--card); color:var(--text); padding:8px 16px; font:inherit; cursor:pointer; }
 .theme-choice button + button { border-left:1px solid var(--border); }
 .theme-choice button.on { background:var(--primary-bg); color:var(--primary); font-weight:600; }
+
+/* email and password sign-in */
+.pw-form { text-align:left; margin-top:6px; }
+.or-line { display:flex; align-items:center; gap:12px; margin:22px 0 16px; color:var(--muted, #8a8275); font-size:13px; }
+.or-line::before, .or-line::after { content:""; flex:1; border-top:1px solid currentColor; opacity:.35; }
+.linkbtn { background:none; border:0; padding:0; color:var(--primary); font:inherit; cursor:pointer; text-decoration:underline; }

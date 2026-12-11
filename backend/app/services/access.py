@@ -8,13 +8,20 @@ An admin's decision (disable, reject) always wins, even for domain addresses.
 
 Public mode (SIGNUP_MODE=public): any verified Google account gets in straight away, with a new team
 of its own on the Free plan, or joins the team whose owner invited it.
+
+Email and password (ALLOW_PASSWORD_LOGIN): anyone may sign up, in either mode, but the account always
+waits for an admin, even for domain or admin addresses, because nobody has checked the address is theirs.
+The admin can add the address to the Google app's test users before approving.
 """
+import time
+from collections import defaultdict, deque
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..models import Invite, User, now
-from ..security import audit
+from ..security import audit, check_password, hash_password
 from . import orgs
 from . import templates as tp
 
@@ -46,6 +53,11 @@ def sign_in(db: Session, profile: dict) -> User:
     is_admin = email in s.admins
     invite = db.scalar(select(Invite).where(Invite.email == email))
     user = db.scalar(select(User).where(User.email == email))
+    if user and user.status == "pending" and user.password_hash:
+        # Google just proved this person owns the address. A password set before any approval
+        # may have been set by somebody else, so it stops working.
+        user.password_hash = ""
+        audit(db, email, "password_cleared", email, "Google sign-in on an unapproved password account")
 
     if s.public:
         if user is None:
@@ -88,5 +100,58 @@ def sign_in(db: Session, profile: dict) -> User:
     user.picture = (profile.get("picture") or "")[:500]
     user.last_login_at = now()
     audit(db, email, "sign_in", email, user.status)
+    db.commit()
+    return user
+
+
+# ------------------------------------------------------------------ email and password
+MIN_PASSWORD = 8
+_FAILS: dict[str, deque] = defaultdict(deque)
+_FAIL_LIMIT, _FAIL_WINDOW = 8, 15 * 60
+
+
+def _too_many_fails(email):
+    q, cutoff = _FAILS[email], time.time() - _FAIL_WINDOW
+    while q and q[0] < cutoff:
+        q.popleft()
+    return len(q) >= _FAIL_LIMIT
+
+
+def register_password(db: Session, email: str, password: str, name: str = "", note: str = "") -> User:
+    """A new account with a password. Always pending: an admin checks it first."""
+    s = get_settings()
+    if not s.allow_password_login:
+        raise AccessRefused("password_off")
+    if not s.public and not s.allow_access_requests:
+        raise AccessRefused("not_allowed")
+    email = email.strip().lower()
+    if db.scalar(select(User).where(User.email == email)):
+        raise AccessRefused("exists")
+    user = User(email=email, status="pending", how="password", name=name.strip()[:200],
+                request_note=note.strip()[:1000], password_hash=hash_password(password), last_login_at=now())
+    db.add(user)
+    db.flush()
+    orgs.attach(db, user)
+    tp.seed_templates(db, user)
+    audit(db, email, "account_created", email, "status=pending via password")
+    db.commit()
+    return user
+
+
+def password_sign_in(db: Session, email: str, password: str) -> User:
+    if not get_settings().allow_password_login:
+        raise AccessRefused("password_off")
+    email = email.strip().lower()
+    if _too_many_fails(email):
+        raise AccessRefused("too_many")
+    user = db.scalar(select(User).where(User.email == email))
+    if not user or not user.password_hash or not check_password(password, user.password_hash):
+        _FAILS[email].append(time.time())
+        audit(db, email, "sign_in_refused", email, "wrong email or password")
+        db.commit()
+        raise AccessRefused("bad_password")
+    _FAILS.pop(email, None)
+    user.last_login_at = now()
+    audit(db, email, "sign_in", email, f"{user.status} (password)")
     db.commit()
     return user

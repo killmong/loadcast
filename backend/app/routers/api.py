@@ -67,6 +67,7 @@ def get_session(request: Request, db: Session = Depends(get_db)):
     s = get_settings()
     return {"user": me_json(db, user) if user else None, "csrf": csrf_token(request),
             "domains": sorted(s.domains), "allow_requests": s.allow_access_requests, "dev_login": s.dev_login,
+            "password_login": s.allow_password_login,
             "public": s.public, "billing": s.billing_enabled, "product_name": s.product_name,
             "support_email": s.support_email, "plans": plans.catalog() if s.public else []}
 

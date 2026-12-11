@@ -1,5 +1,6 @@
 import type { SessionInfo } from "../api";
 import Landing from "./Landing";
+import PasswordForm from "../components/PasswordForm";
 
 export const MESSAGES: Record<string, string> = {
   denied: "Sign-in was cancelled.",
@@ -36,6 +37,12 @@ export default function SignInPage({ session }: { session: SessionInfo }) {
             <GoogleLogo /> Sign in with Google
           </a>
         </p>
+        {session.password_login && (
+          <>
+            <div className="or-line">or use email and password</div>
+            <PasswordForm />
+          </>
+        )}
         <p className="hint">
           {session.domains.map((d) => "@" + d).join(", ")} accounts get in straight away.
           {session.allow_requests

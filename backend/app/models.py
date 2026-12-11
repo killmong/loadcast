@@ -41,7 +41,9 @@ class User(Base):
     picture: Mapped[str] = mapped_column(String(500), default="")
     role: Mapped[str] = mapped_column(String(20), default="user")          # user | admin
     status: Mapped[str] = mapped_column(String(20), default="pending")     # active | pending | rejected | disabled
-    how: Mapped[str] = mapped_column(String(20), default="")               # domain | invite | request | admin
+    how: Mapped[str] = mapped_column(String(20), default="")               # domain | invite | request | admin | signup | password
+    # Set only for people who signed up with email and password (scrypt hash, see security.py).
+    password_hash: Mapped[str] = mapped_column(String(300), default="")
     request_note: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

@@ -97,6 +97,7 @@ export type SessionInfo = {
   domains: string[];
   allow_requests: boolean;
   dev_login: boolean;
+  password_login: boolean;
   public: boolean;
   billing: boolean;
   product_name: string;
