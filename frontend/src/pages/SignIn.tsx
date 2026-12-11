@@ -21,10 +21,11 @@ export function GoogleLogo() {
 
 export default function SignInPage({ session }: { session: SessionInfo }) {
   const error = new URLSearchParams(window.location.search).get("error") || "";
+  if (session.public) return <Landing session={session} error={error} />;
   return (
     <main>
       <div className="card center-card">
-        <div className="logo">SGR Mailer</div>
+        <div className="logo">{session.product_name}</div>
         <p className="muted" style={{ marginTop: 0 }}>
           Email carriers at a port from your own Gmail.
         </p>
@@ -43,6 +44,47 @@ export default function SignInPage({ session }: { session: SessionInfo }) {
         <p className="hint">Signing in only shares your name and email address. Sending email is set up separately, after you are in.</p>
         {session.dev_login && <div className="notice warn">Test mode: sign-in does not use Google (DEV_LOGIN is on).</div>}
       </div>
+    </main>
+  );
+}
+
+function Landing({ session, error }: { session: SessionInfo; error: string }) {
+  return (
+    <main className="landing">
+      <div className="card" style={{ textAlign: "center", padding: "32px 28px" }}>
+        <div className="logo">{session.product_name}</div>
+        <h1>Email the right carriers at any port, from your own Gmail.</h1>
+        <p className="muted" style={{ fontSize: 16 }}>
+          Keep your carrier list by port and service, fill in a load once, and send a personal email to every carrier that serves it. Emails go
+          out one by one from your Gmail, with unsubscribe links, bounce clean-up and daily limits that keep your mailbox safe.
+        </p>
+        {error && <div className="notice err">{MESSAGES[error] || "Sign-in failed. Please try again."}</div>}
+        <p style={{ margin: "22px 0 8px" }}>
+          <a className="gbtn" href="/auth/login">
+            <GoogleLogo /> Start free with Google
+          </a>
+        </p>
+        <p className="hint">
+          By signing in you agree to the <a href="/terms">Terms of Service</a> and <a href="/privacy">Privacy Policy</a>. Signing in only
+          shares your name and email address.
+        </p>
+        {session.dev_login && <div className="notice warn">Test mode: sign-in does not use Google (DEV_LOGIN is on).</div>}
+      </div>
+      {session.plans.length > 0 && (
+        <div className="plans">
+          {session.plans.map((p) => (
+            <div key={p.plan} className="plan">
+              <h3>{p.name}</h3>
+              <div><span className="price">{p.price}</span><span className="per">{p.per}</span></div>
+              <ul>{p.points.map((x) => <li key={x}>{x}</li>)}</ul>
+            </div>
+          ))}
+        </div>
+      )}
+      <footer className="site-footer">
+        <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a>
+        {session.support_email && <> · <a href={"mailto:" + session.support_email}>{session.support_email}</a></>}
+      </footer>
     </main>
   );
 }

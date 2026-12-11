@@ -5,6 +5,9 @@
 - ADMIN_EMAILS: in straight away, as admins.
 - Anyone else: may ask for access (if ALLOW_ACCESS_REQUESTS) and waits until an admin approves.
 An admin's decision (disable, reject) always wins, even for domain addresses.
+
+Public mode (SIGNUP_MODE=public): any verified Google account gets in straight away, with a new team
+of its own on the Free plan, or joins the team whose owner invited it.
 """
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -12,6 +15,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..models import Invite, User, now
 from ..security import audit
+from . import orgs
 from . import templates as tp
 
 
@@ -43,7 +47,20 @@ def sign_in(db: Session, profile: dict) -> User:
     invite = db.scalar(select(Invite).where(Invite.email == email))
     user = db.scalar(select(User).where(User.email == email))
 
-    if user is None:
+    if s.public:
+        if user is None:
+            user = User(email=email, status="active", how="invite" if invite and invite.org_id else "signup",
+                        role="admin" if is_admin else "user", decided_by="automatic", decided_at=now(),
+                        name=(profile.get("name") or "")[:200])
+            db.add(user)
+            db.flush()
+            if not (invite and orgs.join_from_invite(db, user, invite)):
+                orgs.new_team(db, user)
+            tp.seed_templates(db, user)
+            audit(db, email, "account_created", email, f"team={user.org.name}")
+        elif user.status == "pending":
+            user.status, user.decided_by, user.decided_at = "active", "automatic", now()
+    elif user is None:
         if domain_ok or invite or is_admin:
             how = "admin" if is_admin else "domain" if domain_ok else "invite"
             user = User(email=email, status="active", how=how, role="admin" if is_admin else "user",
@@ -62,6 +79,7 @@ def sign_in(db: Session, profile: dict) -> User:
         user.status, user.decided_by, user.decided_at = "active", "automatic", now()
         user.how = "admin" if is_admin else "domain" if domain_ok else "invite"
 
+    orgs.attach(db, user)
     if is_admin and user.role != "admin" and user.status == "active":
         user.role = "admin"
     if invite and not invite.used_at:

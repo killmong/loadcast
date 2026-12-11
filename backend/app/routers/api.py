@@ -1,4 +1,5 @@
 """The JSON API used by the web pages. Every route works on the signed-in user's own data only."""
+import json
 import secrets
 from typing import Any
 
@@ -14,7 +15,7 @@ from ..core.templating import field_info
 from ..db import get_db
 from ..models import SendJob, Upload, User
 from ..security import UserError, active_user, any_user, audit, csrf_token
-from ..services import campaigns, carriers as cr, lists, mailbox, sender, templates as tp
+from ..services import campaigns, carriers as cr, lists, mailbox, orgs, plans, sender, templates as tp
 
 router = APIRouter(prefix="/api")
 MAX_UPLOAD = 10 * 1024 * 1024
@@ -34,12 +35,16 @@ def me_json(db: Session, user: User):
            "status": user.status, "request_note": user.request_note}
     if user.status != "active":
         return out
+    lim = plans.limits(user.org)
     rows = cr.load_rows(db, user)
     job = sender.running_job(db, user)
     out.update({
         "gmail": {"connected": mailbox.is_connected(user), "bounces": lists.can_check_bounces(user),
                   "fake": s.mail_backend == "fake", "bounce_allowed": s.allow_bounce_checking, "connected_at": lists.iso(user.gmail_connected_at)},
-        "daily_cap": user.daily_cap, "delay_seconds": user.delay_seconds, "max_daily_cap": s.max_daily_cap,
+        "daily_cap": plans.effective_cap(user), "delay_seconds": user.delay_seconds,
+        "max_daily_cap": lim["daily_cap"],
+        "org": {"name": user.org.name if user.org else "", "plan": lim["plan"], "plan_name": lim["name"],
+                "can_manage": orgs.can_manage(user), "has_address": bool(user.org and user.org.postal_address)},
         "sent_today": campaigns.sent_today(db, user),
         "has_signature": bool(user.signature),
         "list": cr.summary(rows), "ports": cr.port_counts(rows), "can_undo": cr.can_undo(db, user),
@@ -61,7 +66,9 @@ def get_session(request: Request, db: Session = Depends(get_db)):
     user = db.get(User, uid) if uid else None
     s = get_settings()
     return {"user": me_json(db, user) if user else None, "csrf": csrf_token(request),
-            "domains": sorted(s.domains), "allow_requests": s.allow_access_requests, "dev_login": s.dev_login}
+            "domains": sorted(s.domains), "allow_requests": s.allow_access_requests, "dev_login": s.dev_login,
+            "public": s.public, "billing": s.billing_enabled, "product_name": s.product_name,
+            "support_email": s.support_email, "plans": plans.catalog() if s.public else []}
 
 
 class RequestNote(BaseModel):
@@ -84,9 +91,9 @@ class SettingsIn(BaseModel):
 
 @router.post("/me/settings")
 def save_settings(body: SettingsIn, user: User = Depends(active_user), db: Session = Depends(get_db)):
-    cap = get_settings().max_daily_cap
+    cap = plans.limits(user.org)["daily_cap"]
     if not 1 <= body.daily_cap <= cap:
-        raise UserError(f"Daily limit must be between 1 and {cap:,}.")
+        raise UserError(f"Daily limit must be between 1 and {cap:,} on your plan.")
     if not 2 <= body.delay_seconds <= 120:
         raise UserError("Pause between emails must be between 2 and 120 seconds.")
     user.daily_cap, user.delay_seconds = body.daily_cap, body.delay_seconds
@@ -383,7 +390,7 @@ def last_values(template: str, user: User = Depends(active_user)):
 @router.get("/history")
 def history(user: User = Depends(active_user), db: Session = Depends(get_db)):
     return {"campaigns": campaigns.history(db, user), "sent_today": campaigns.sent_today(db, user),
-            "cap": user.daily_cap}
+            "cap": plans.effective_cap(user)}
 
 
 @router.get("/history/campaign")
@@ -453,3 +460,53 @@ def remove_now(body: EmailIn, user: User = Depends(active_user), db: Session = D
     n = lists.remove_now(db, user, body.email)
     db.commit()
     return {"removed": n}
+
+
+# ------------------------------------------------------------------ your account: export, delete
+@router.get("/me/export")
+def export(user: User = Depends(active_user), db: Session = Depends(get_db)):
+    """Everything stored about the signed-in user, as one JSON file (files attached to templates are
+    listed by name; download them from the Templates page)."""
+    data = {
+        "account": {"email": user.email, "name": user.name, "created_at": lists.iso(user.created_at),
+                    "team": user.org.name if user.org else "", "plan": plans.current(user.org),
+                    "daily_cap": user.daily_cap, "delay_seconds": user.delay_seconds,
+                    "gmail_connected": bool(user.gmail_token)},
+        "signature": user.signature,
+        "carriers": cr.load_rows(db, user),
+        "templates": [{"name": t.name, "subject": t.subject, "body": t.body, "files": [f.name for f in t.files]}
+                      for t in tp.all_templates(db, user)],
+        "do_not_email": lists.unsubscribe_rows(db, user),
+        "failed_or_bounced": lists.bad_rows(db, user),
+        "history": [{**c, "emails": campaigns.campaign_rows(db, user, c["campaign"])}
+                    for c in campaigns.history(db, user, limit=100000)],
+    }
+    audit(db, user.email, "export_data", user.email)
+    db.commit()
+    return Response(json.dumps(data, indent=1), media_type="application/json",
+                    headers={"Content-Disposition": 'attachment; filename="my-mailer-data.json"'})
+
+
+class DeleteIn(BaseModel):
+    confirm_email: str
+
+
+@router.post("/me/delete")
+def delete_account(body: DeleteIn, request: Request, user: User = Depends(active_user),
+                   db: Session = Depends(get_db)):
+    if body.confirm_email.strip().lower() != user.email:
+        raise UserError("Type your email address exactly to confirm.")
+    if user.email in get_settings().admins:
+        raise UserError("This address is set as an admin in the server settings (ADMIN_EMAILS) and cannot "
+                        "be deleted here.")
+    if sender.running_job(db, user):
+        raise UserError("Stop the send that is running first.")
+    tok = mailbox.clear_connection(user)
+    if tok:
+        google.revoke(tok.get("refresh_token") or tok.get("access_token"))
+    orgs.leave(db, user)
+    audit(db, user.email, "delete_own_account", user.email, "all of their data was deleted")
+    db.delete(user)
+    db.commit()
+    request.session.clear()
+    return {"ok": True}

@@ -14,10 +14,29 @@ class Base(DeclarativeBase):
     pass
 
 
+class Organization(Base):
+    """A customer team. Billing, seats and the mailing address in email footers belong to it.
+    Mailing data (carriers, templates, lists) still belongs to each user."""
+    __tablename__ = "organizations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), default="")
+    postal_address: Mapped[str] = mapped_column(String(500), default="")
+    plan: Mapped[str] = mapped_column(String(20), default="free")            # internal | free | pro
+    seats: Mapped[int] = mapped_column(Integer, default=1)
+    stripe_customer_id: Mapped[str] = mapped_column(String(100), default="", index=True)
+    stripe_subscription_id: Mapped[str] = mapped_column(String(100), default="")
+    subscription_status: Mapped[str] = mapped_column(String(30), default="")  # Stripe's status
+    current_period_end: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
 class User(Base):
     __tablename__ = "users"
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
+    org_id: Mapped[int | None] = mapped_column(ForeignKey("organizations.id", ondelete="SET NULL"),
+                                               nullable=True, index=True)
+    org_role: Mapped[str | None] = mapped_column(String(20), nullable=True, default="member")  # owner | member
     name: Mapped[str] = mapped_column(String(200), default="")
     picture: Mapped[str] = mapped_column(String(500), default="")
     role: Mapped[str] = mapped_column(String(20), default="user")          # user | admin
@@ -41,8 +60,11 @@ class User(Base):
     gmail_connected_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     bounce_checked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
+    org: Mapped[Organization | None] = relationship(lazy="joined")
+
     @property
     def is_admin(self):
+        """Site admin: runs the whole site (users & access). Not the same as a team owner."""
         return self.role == "admin"
 
 
@@ -51,6 +73,8 @@ class Invite(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
     invited_by: Mapped[str] = mapped_column(String(254))
+    # Set when a team owner invited a teammate: they join that team.
+    org_id: Mapped[int | None] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True)
     note: Mapped[str] = mapped_column(String(300), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

@@ -106,13 +106,15 @@ def html_to_plain(html):
     return re.sub(r"\n{3,}", "\n\n", t).strip() + "\n"
 
 
-def build_message(to, subject, body, to_name="", attachments=(), inline=(), sender=""):
+def build_message(to, subject, body, to_name="", attachments=(), inline=(), sender="", headers=None):
     """attachments: [(filename, bytes)]; inline: [{"name", "content_type", "content_id", "b64"}]."""
     msg = EmailMessage()
     msg["To"] = formataddr((to_name, to)) if to_name else to
     if sender:
         msg["From"] = sender
     msg["Subject"] = subject
+    for k, v in (headers or {}).items():
+        msg[k] = v
     msg.set_content(html_to_plain(body))
     msg.add_alternative(body, subtype="html")
     if inline:
@@ -173,9 +175,10 @@ class GmailClient:
         ra = r.headers.get("Retry-After")
         raise SendError(r.status_code, msg, int(ra) if ra and ra.isdigit() else None, reason)
 
-    def send_mail(self, to, subject, body, to_name="", attachments=(), inline=()):
+    def send_mail(self, to, subject, body, to_name="", attachments=(), inline=(), headers=None):
         """Send one message. Retries only when Google says it did not accept it (rate limits)."""
-        raw = build_message(to, subject, body, to_name=to_name, attachments=attachments, inline=inline)
+        raw = build_message(to, subject, body, to_name=to_name, attachments=attachments, inline=inline,
+                            headers=headers)
         for attempt in range(4):
             try:
                 self._call("POST", SEND_URL, content=raw, content_type="message/rfc822")
@@ -237,11 +240,12 @@ class FakeMailClient:
     def __init__(self, store=None):
         self.store = store
 
-    def send_mail(self, to, subject, body, to_name="", attachments=(), inline=()):
+    def send_mail(self, to, subject, body, to_name="", attachments=(), inline=(), headers=None):
         if "invalid" in to:
             raise SendError(400, "Invalid To header")
-        build_message(to, subject, body, to_name=to_name, attachments=attachments, inline=inline)
-        FakeMailClient.outbox.append({"to": to, "subject": subject, "attachments": [n for n, _ in attachments]})
+        build_message(to, subject, body, to_name=to_name, attachments=attachments, inline=inline, headers=headers)
+        FakeMailClient.outbox.append({"to": to, "subject": subject, "attachments": [n for n, _ in attachments],
+                                      "body": body, "headers": dict(headers or {})})
 
     def iter_bounce_notices(self, query, after_epoch):
         return iter(())

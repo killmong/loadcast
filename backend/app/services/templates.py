@@ -28,6 +28,10 @@ def list_templates(db: Session, user: User):
     return list(db.scalars(select(Template.name).where(Template.user_id == user.id).order_by(Template.name)))
 
 
+def all_templates(db: Session, user: User):
+    return db.scalars(select(Template).where(Template.user_id == user.id).order_by(Template.name)).all()
+
+
 def get_template(db: Session, user: User, name) -> Template:
     t = db.scalar(select(Template).where(Template.user_id == user.id, Template.name == (name or "")))
     if not t:

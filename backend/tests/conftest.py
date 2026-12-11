@@ -3,7 +3,8 @@ import time
 
 os.environ.update(SECRET_KEY="t" * 40, DEV_LOGIN="true", MAIL_BACKEND="fake", APP_URL="http://localhost:8000",
                   ALLOWED_DOMAINS="sgrlogistics.us", ADMIN_EMAILS="boss@sgrlogistics.us",
-                  ALLOW_ACCESS_REQUESTS="true", DATABASE_URL="sqlite:///:memory:")
+                  ALLOW_ACCESS_REQUESTS="true", DATABASE_URL="sqlite:///:memory:",
+                  COMPANY_ADDRESS="1 Harbor Rd, Savannah, GA 31401", SIGNUP_MODE="private")
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

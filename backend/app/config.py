@@ -43,6 +43,38 @@ class Settings(BaseSettings):
     mail_backend: str = "gmail"
     dev_login: bool = False
 
+    # ---- public version
+    # "private": one company (the original SGR set-up: domain staff, invites, approved requests).
+    # "public": anyone with a verified Google account signs up and gets their own team on the Free plan.
+    signup_mode: str = "private"
+    product_name: str = "SGR Mailer"
+    # Who runs the site: shown on the terms and privacy pages.
+    operator_name: str = "SGR Logistics"
+    operator_address: str = ""
+    support_email: str = ""
+    # Private mode only: the one company's mailing address, put in every email's footer (CAN-SPAM).
+    # In public mode each team types its own on the Team & billing page.
+    company_address: str = ""
+
+    # Stripe billing (public mode). Leave empty to switch billing off.
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    stripe_price_pro: str = ""          # a recurring per-seat price, e.g. price_123
+    pro_price_label: str = "$29"        # shown on the pricing cards; must match the Stripe price
+    trial_days: int = 14
+
+    # Sending is paused for a user whose failed + bounced addresses in the last 7 days are above this
+    # share of what they sent (after at least 50 emails). Protects everyone's Google app standing.
+    max_bad_rate: float = 0.10
+
+    @property
+    def public(self):
+        return self.signup_mode == "public"
+
+    @property
+    def billing_enabled(self):
+        return bool(self.public and self.stripe_secret_key and self.stripe_price_pro)
+
     @property
     def domains(self):
         return {d.strip().lower().lstrip("@") for d in self.allowed_domains.split(",") if d.strip()}
@@ -71,6 +103,12 @@ class Settings(BaseSettings):
             problems.append("DEV_LOGIN and MAIL_BACKEND=fake are for local testing only (APP_URL must be localhost).")
         if not self.dev_login and not (self.google_client_id and self.google_client_secret):
             problems.append("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set.")
+        if self.signup_mode not in ("private", "public"):
+            problems.append('SIGNUP_MODE must be "private" or "public".')
+        if self.public and not (self.support_email and self.operator_address):
+            problems.append("SUPPORT_EMAIL and OPERATOR_ADDRESS must be set in public mode (terms, privacy).")
+        if self.stripe_secret_key and not self.stripe_webhook_secret:
+            problems.append("STRIPE_WEBHOOK_SECRET must be set when STRIPE_SECRET_KEY is.")
         if problems:
             raise RuntimeError("Configuration problem:\n  - " + "\n  - ".join(problems))
 

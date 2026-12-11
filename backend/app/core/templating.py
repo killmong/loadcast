@@ -78,14 +78,14 @@ def recipient_fields(rec):
             "name": rec["name"], "email": rec["email"]}
 
 
-def render_email(subject_tpl, body_tpl, rec, values=None, signature=""):
+def render_email(subject_tpl, body_tpl, rec, values=None, signature="", footer=""):
     """Build one email (templates are always HTML). Returns subject, body ready to send,
     inline pictures, a preview version (pictures still embedded) and the filled text used for checks."""
     fields = {k: v for k, v in (values or {}).items() if k not in BUILTIN_FIELDS}
     fields.update(recipient_fields(rec))
     subject = " ".join(fill(subject_tpl, fields).split())
     filled = fill(drop_blank_lines(body_tpl, fields, True), fields, escape=True)
-    doc = EMAIL_WRAPPER.replace("{content}", filled + ("<div><br></div>" + signature if signature else ""))
+    doc = EMAIL_WRAPPER.replace("{content}", filled + ("<div><br></div>" + signature if signature else "") + footer)
     body, inline = extract_inline_images(doc)
     return {"subject": subject, "body": body, "inline": inline, "preview": doc, "check": filled}
 

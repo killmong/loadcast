@@ -9,7 +9,7 @@ from ..core.htmltools import EMAIL_RE
 from ..db import get_db
 from ..models import AuditEvent, Carrier, Invite, SendLog, User, now
 from ..security import UserError, admin_user, audit
-from ..services import mailbox
+from ..services import mailbox, orgs, plans
 from ..services.lists import iso
 
 router = APIRouter(prefix="/api/admin")
@@ -21,7 +21,8 @@ def user_json(u: User, stats):
             "request_note": u.request_note, "created_at": iso(u.created_at), "last_login_at": iso(u.last_login_at),
             "decided_by": u.decided_by, "decided_at": iso(u.decided_at), "gmail": mailbox.is_connected(u),
             "carriers": carriers, "sent": sent, "last_sent": iso(last),
-            "fixed_admin": u.email in get_settings().admins}
+            "fixed_admin": u.email in get_settings().admins,
+            "team": u.org.name if u.org else "", "team_role": u.org_role or "", "plan": plans.current(u.org)}
 
 
 @router.get("/users")
@@ -90,6 +91,7 @@ def delete_user(user_id: int, admin: User = Depends(admin_user), db: Session = D
     if u.role == "admin" and _active_admins(db) <= 1:
         raise UserError("There must be at least one admin.")
     audit(db, admin.email, "delete_user", u.email, "all of their data was deleted")
+    orgs.leave(db, u)
     db.delete(u)
     db.commit()
     return {"ok": True}

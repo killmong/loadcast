@@ -14,7 +14,8 @@ const ERRORS: Record<string, string> = {
 };
 
 export default function SettingsPage() {
-  const { me, refresh, toast } = useApp();
+  const { me, refresh, toast, session } = useApp();
+  const [confirmEmail, setConfirmEmail] = useState("");
   const [params, setParams] = useSearchParams();
   const [cap, setCap] = useState(String(me.daily_cap));
   const [delay, setDelay] = useState(String(me.delay_seconds));
@@ -80,6 +81,7 @@ export default function SettingsPage() {
             <p className="hint">
               Start around 300. A mailbox that suddenly emails hundreds of outside addresses can be blocked from sending, so raise this slowly.
               Google Workspace allows about 2,000 a day; a free Gmail account 500.
+              {session.public && me.org && <> Your {me.org.plan_name} plan allows up to {me.max_daily_cap?.toLocaleString()}.</>}
             </p>
           </label>
           <label className="field grow">
@@ -96,6 +98,24 @@ export default function SettingsPage() {
       <div className="card">
         <h2>Your account</h2>
         <p>Signed in as <b>{me.email}</b>{me.role === "admin" ? " (admin)" : ""}. Your carrier list, templates, signature and history are yours only; other users cannot see them.</p>
+        <a className="btn" href="/api/me/export" download>Download my data</a>
+      </div>
+
+      <div className="card danger-zone">
+        <h2>Delete my account</h2>
+        <p>
+          This deletes your carrier list, templates, signature, lists and history, and removes access to your Gmail. It cannot be undone.
+          {session.public && me.org?.can_manage && " If you own a team, the next teammate becomes its owner; if you are the only one, the team and its subscription are cancelled."}
+        </p>
+        <div className="row" style={{ alignItems: "flex-end" }}>
+          <label className="field grow">
+            <span>Type your email address to confirm</span>
+            <input type="email" value={confirmEmail} placeholder={me.email} onChange={(e) => setConfirmEmail(e.target.value)} />
+          </label>
+          <button className="btn danger" type="button" disabled={confirmEmail.trim().toLowerCase() !== me.email} onClick={() =>
+            post("/api/me/delete", { confirm_email: confirmEmail }).then(() => { window.location.href = "/"; }).catch((e) => toast(e.message, "err"))
+          }>Delete my account</button>
+        </div>
       </div>
     </>
   );

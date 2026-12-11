@@ -5,13 +5,13 @@ import { useApp } from "../context";
 type U = {
   id: number; email: string; name: string; role: string; status: string; how: string; request_note: string;
   created_at: string; last_login_at: string | null; decided_by: string; gmail: boolean; carriers: number; sent: number;
-  last_sent: string | null; fixed_admin: boolean;
+  last_sent: string | null; fixed_admin: boolean; team: string; team_role: string; plan: string;
 };
 type Invite = { email: string; invited_by: string; note: string; created_at: string; used_at: string | null };
 type Data = { users: U[]; invites: Invite[]; domains: string[]; me: string };
 type Event = { at: string; actor: string; action: string; target: string; detail: string };
 
-const HOW: Record<string, string> = { domain: "company domain", invite: "invited", request: "asked for access", admin: "admin list" };
+const HOW: Record<string, string> = { domain: "company domain", invite: "invited", request: "asked for access", admin: "admin list", signup: "signed up" };
 
 export default function AdminPage() {
   const { toast } = useApp();
@@ -125,7 +125,8 @@ export default function AdminPage() {
                   <tr key={u.id}>
                     <td>
                       <b>{u.email}</b> {u.role === "admin" && <span className="tag">admin</span>}
-                      <div className="hint">{u.name} · {HOW[u.how] || u.how}{u.gmail ? " · Gmail connected" : ""}</div>
+                      <div className="hint">{u.name} · {HOW[u.how] || u.how}{u.gmail ? " · Gmail connected" : ""}
+                        {u.team && u.plan !== "internal" ? ` · ${u.team} (${u.plan}${u.team_role === "owner" ? ", owner" : ""})` : ""}</div>
                     </td>
                     <td><span className={"badge " + u.status}>{u.status}</span></td>
                     <td className="num">{u.carriers}</td>

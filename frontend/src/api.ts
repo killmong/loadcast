@@ -86,7 +86,10 @@ export type Me = {
   can_undo?: boolean;
   templates?: string[];
   running_job?: Job | null;
+  org?: { name: string; plan: "internal" | "free" | "pro"; plan_name: string; can_manage: boolean; has_address: boolean };
 };
+
+export type PlanCard = { plan: string; name: string; price: string; per: string; points: string[] };
 
 export type SessionInfo = {
   user: Me | null;
@@ -94,6 +97,11 @@ export type SessionInfo = {
   domains: string[];
   allow_requests: boolean;
   dev_login: boolean;
+  public: boolean;
+  billing: boolean;
+  product_name: string;
+  support_email: string;
+  plans: PlanCard[];
 };
 
 export type Field = { name: string; label: string; optional: boolean };

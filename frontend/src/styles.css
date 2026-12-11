@@ -164,3 +164,17 @@ a.pill { text-decoration:none; }
 .nowrap { white-space:nowrap; }
 .split { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
 .split h2 { margin:0; }
+
+/* public version: pricing, team, footer */
+.site-footer { text-align:center; color:var(--muted); font-size:13px; padding:10px 0 28px; }
+.site-footer a { color:var(--muted); }
+.plans { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px; margin:14px 0; }
+.plan { border:1px solid var(--line); border-radius:var(--radius); padding:16px 18px; background:var(--card); text-align:left; }
+.plan.current { border-color:var(--primary); box-shadow:0 0 0 1px var(--primary); }
+.plan h3 { margin:0 0 4px; font-size:16px; }
+.plan .price { font-size:26px; font-weight:700; }
+.plan .per { color:var(--muted); font-size:13px; margin-left:4px; }
+.plan ul { padding-left:18px; margin:10px 0 0; font-size:14px; }
+.landing { max-width:760px; margin:0 auto; }
+.landing h1 { font-size:30px; margin:8px 0 6px; }
+.danger-zone { border-color:#f1c4c4; }

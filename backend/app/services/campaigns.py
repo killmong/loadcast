@@ -7,10 +7,11 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..core.templating import optional_fields, render_email, template_fields, template_problems, check_text
-from ..models import SendLog, Upload, User, now
+from ..models import BadEmail, SendLog, Upload, User, now
 from ..security import UserError
 from . import carriers as cr
-from . import lists
+from . import lists, plans
+from . import unsubscribe as unsub_links
 from . import templates as tp
 
 
@@ -65,7 +66,8 @@ def plan_campaign(db: Session, user: User, port, service_names, template_name, c
     already = set(db.scalars(select(SendLog.email).where(SendLog.user_id == user.id, SendLog.campaign == campaign,
                                                          SendLog.status == "sent")))
     today = sent_today(db, user)
-    room = max(user.daily_cap - today, 0)
+    cap = plans.effective_cap(user)
+    room = max(cap - today, 0)
     try:
         limit = room if limit in (None, "") else min(room, max(int(limit), 0))
     except (TypeError, ValueError):
@@ -87,7 +89,10 @@ def plan_campaign(db: Session, user: User, port, service_names, template_name, c
                                 "later: daily limit reached" if i >= room else "later: beyond limit")
     batch = todo[:limit]
     sample = batch[0] if batch else recips[0]
-    first = render_email(t.subject, t.body, sample, values, signature)
+    org = user.org
+    company, address = (org.name, org.postal_address) if org else ("", "")
+    first = render_email(t.subject, t.body, sample, values, signature,
+                         unsub_links.footer(company, address, unsub_links.link(user.id, sample["email"])))
     picture_bytes = sum(len(i["b64"]) * 3 // 4 for i in first["inline"])
     if sum(len(d) for _, d in files) + picture_bytes > tp.MAX_ATTACH_BYTES:
         raise UserError("Attachments and pictures must add up to 3 MB or less per email.")
@@ -99,11 +104,31 @@ def plan_campaign(db: Session, user: User, port, service_names, template_name, c
         "n_unsub": sum(1 for r in recips if r["email"] in unsub),
         "n_bad": sum(1 for r in recips if r["email"] in bad and r["email"] not in unsub),
         "n_done": sum(1 for r in recips if r["email"] in already and r["email"] not in unsub | bad),
-        "sent_today": today, "cap": user.daily_cap, "delay": user.delay_seconds,
+        "sent_today": today, "cap": cap, "delay": user.delay_seconds,
+        "user_id": user.id, "company": company, "address": address,
         "sample_email": first, "sample_to": sample["email"],
         "problems": template_problems(first["subject"], check_text(first, signature),
-                                      [f for f in fields if f not in optional], values),
+                                      [f for f in fields if f not in optional], values)
+        + sending_blocks(db, user, address),
     }
+
+
+def sending_blocks(db: Session, user: User, address):
+    """Reasons this user may not send right now, whatever the campaign."""
+    out = []
+    if not (address or "").strip():
+        out.append("Add your company's mailing address on the Team & billing page. "
+                   "The law (CAN-SPAM) requires it at the bottom of every email.")
+    since = now() - timedelta(days=7)
+    sent = db.scalar(select(func.count()).select_from(SendLog).where(
+        SendLog.user_id == user.id, SendLog.status == "sent", SendLog.at >= since)) or 0
+    bad = db.scalar(select(func.count()).select_from(BadEmail).where(
+        BadEmail.user_id == user.id, BadEmail.happened_at >= since)) or 0
+    if sent >= 50 and bad / sent > get_settings().max_bad_rate:
+        out.append(f"Sending is paused: {bad} of the {sent} addresses you emailed in the last 7 days failed or "
+                   "bounced. Too many bad addresses gets Gmail accounts blocked. Clean up your carrier list, "
+                   "then try again after the oldest of them are more than 7 days old, or contact support.")
+    return out
 
 
 def preview_json(plan):
@@ -126,9 +151,12 @@ def preview_json(plan):
 
 def send_one(client, plan, rec, to=None, subject_prefix=""):
     t = plan["template"]
-    e = render_email(t["subject"], t["body"], rec, plan["values"], plan["signature"])
-    client.send_mail(to or rec["email"], subject_prefix + e["subject"], e["body"],
-                     to_name="" if to else rec["name"], attachments=plan["attachments"], inline=e["inline"])
+    to_addr = to or rec["email"]
+    footer = unsub_links.footer(plan["company"], plan["address"], unsub_links.link(plan["user_id"], to_addr))
+    e = render_email(t["subject"], t["body"], rec, plan["values"], plan["signature"], footer)
+    client.send_mail(to_addr, subject_prefix + e["subject"], e["body"], to_name="" if to else rec["name"],
+                     attachments=plan["attachments"], inline=e["inline"],
+                     headers=unsub_links.headers(plan["user_id"], to_addr))
 
 
 def send_test(client, plan, to):

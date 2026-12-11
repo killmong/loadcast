@@ -90,6 +90,43 @@ To serve many more users, move sending to a job queue first.
 Updating: `git pull && docker compose up -d --build`. The database tables are created on start; new
 columns in future versions will need a migration step (add Alembic when that happens).
 
+## Public version: selling it to other companies
+
+Set `SIGNUP_MODE=public`. Then:
+
+- **Sign-up:** anyone with a verified Google account gets in straight away, with a team of their own on the
+  **Free** plan (1 person, 50 emails a day). The **Team & billing** page lets the owner set the company name and
+  mailing address, upgrade to **Pro** (per seat, up to 2,000 emails a day each) and invite teammates. Each
+  person still keeps their own carriers, templates and history. Site admins (`ADMIN_EMAILS`) still see
+  everyone on **Users & access** and can switch anyone off.
+- **Every email** gets a footer with an unsubscribe link and the team's mailing address, plus
+  `List-Unsubscribe` headers, so Gmail shows its own one-click "Unsubscribe". Clicking adds the address to
+  the sender's do-not-email list. Sending stays off until the mailing address is filled in (CAN-SPAM).
+- **Abuse protection:** a user whose failed and bounced addresses in the last 7 days are over 10% of what
+  they sent (after 50 emails) cannot send until that falls (`MAX_BAD_RATE`).
+- **Terms and privacy** are at `/terms` and `/privacy`, filled in from `OPERATOR_NAME`, `OPERATOR_ADDRESS`
+  and `SUPPORT_EMAIL`. They are a starting point: **have a lawyer review them** before you charge anyone.
+  Use the `/privacy` link in Google's Branding page; it includes Google's "Limited Use" statement.
+- **Your data:** Settings has **Download my data** and **Delete my account** (also cancels the Stripe
+  subscription of a team that is left empty).
+
+### Stripe (about 15 minutes)
+
+1. In Stripe, create a Product **Pro** with a **recurring, per-unit, monthly** price (e.g. $29). Copy its
+   price ID into `STRIPE_PRICE_PRO`, and set `PRO_PRICE_LABEL` to match.
+2. **Settings > Billing > Customer portal:** turn it on, and allow changing quantity, updating payment
+   methods and cancelling.
+3. **Developers > Webhooks > Add endpoint:** `https://<your site>/stripe/webhook`, with the events
+   `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated` and
+   `customer.subscription.deleted`. Copy the signing secret into `STRIPE_WEBHOOK_SECRET`.
+4. Put the secret key into `STRIPE_SECRET_KEY` (start with the `sk_test_...` key and test card 4242 4242 4242 4242).
+5. Turn on **Stripe Tax** if you need to charge sales tax.
+
+### Before many customers
+
+Sending still runs in threads inside one server process. Before you have dozens of teams sending at once,
+move to PostgreSQL (`DATABASE_URL`) and a job queue so you can run more than one copy of the app.
+
 ## 3. Run it on your own computer (for development)
 
 ```

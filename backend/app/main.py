@@ -10,10 +10,10 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from .config import get_settings
-from .db import init_engine
-from .routers import admin, api, auth
+from .db import init_engine, session_scope
+from .routers import admin, api, auth, public, team
 from .security import UserError
-from .services import sender
+from .services import orgs, sender
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 FRONTEND = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
@@ -26,12 +26,14 @@ def create_app(start_background=True):
     @asynccontextmanager
     async def lifespan(app):
         init_engine()
+        with session_scope() as db:
+            orgs.ensure_all(db)
         sender.recover_after_restart()
         if start_background:
             sender.bounce_loop()
         yield
 
-    app = FastAPI(title="SGR Mailer", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title=settings.product_name, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, session_cookie="sgrmailer_session",
                        max_age=14 * 24 * 3600, same_site="lax", https_only=settings.secure_cookies)
 
@@ -63,6 +65,8 @@ def create_app(start_background=True):
     app.include_router(auth.router)
     app.include_router(api.router)
     app.include_router(admin.router)
+    app.include_router(team.router)
+    app.include_router(public.router)
 
     @app.get("/healthz")
     def health():
@@ -73,7 +77,7 @@ def create_app(start_background=True):
 
         @app.get("/{path:path}")
         def spa(path: str):
-            if path.startswith(("api/", "auth/")):
+            if path.startswith(("api/", "auth/", "stripe/")):
                 raise HTTPException(404)
             f = (FRONTEND / path).resolve()
             if path and f.is_file() and FRONTEND.resolve() in f.parents:
