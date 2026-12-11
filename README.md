@@ -114,7 +114,7 @@ Set `SIGNUP_MODE=public`. Then:
 
 ### Stripe (about 15 minutes)
 
-1. In Stripe, create a Product **Pro** with a **recurring, per-unit, monthly** price (e.g. $29). Copy its
+1. In Stripe, create a Product **Pro** with a **recurring, per-unit, monthly** price (e.g. $10). Copy its
    price ID into `STRIPE_PRICE_PRO`, and set `PRO_PRICE_LABEL` to match.
 2. **Settings > Billing > Customer portal:** turn it on, and allow changing quantity, updating payment
    methods and cancelling.

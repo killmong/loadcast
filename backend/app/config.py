@@ -60,7 +60,7 @@ class Settings(BaseSettings):
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""
     stripe_price_pro: str = ""          # a recurring per-seat price, e.g. price_123
-    pro_price_label: str = "$29"        # shown on the pricing cards; must match the Stripe price
+    pro_price_label: str = "$10"        # shown on the pricing cards; must match the Stripe price
     trial_days: int = 14
 
     # Sending is paused for a user whose failed + bounced addresses in the last 7 days are above this
