@@ -129,6 +129,36 @@ Set `SIGNUP_MODE=public`. Then:
 Sending still runs in threads inside one server process. Before you have dozens of teams sending at once,
 move to PostgreSQL (`DATABASE_URL`) and a job queue so you can run more than one copy of the app.
 
+## Free deployment: Render + Neon (good for trying it out)
+
+Costs nothing. The app runs on Render's free plan, and the data lives in a free Neon Postgres database,
+because Render's free plan erases local files whenever the app restarts. `render.yaml` sets up Render.
+
+1. **Database (Neon):** sign up at <https://neon.tech>, create a project called `loadcast` in a US region,
+   and copy the **connection string** (`postgresql://...?sslmode=require`).
+2. **App (Render):** sign up at <https://render.com> with your GitHub account, then **New > Blueprint** and
+   pick this repository. Fill in the values it asks for:
+   - `DATABASE_URL`: the Neon connection string
+   - `APP_URL`: `https://<service-name>.onrender.com` (Render shows the address; no trailing slash)
+   - `ADMIN_EMAILS`, `SUPPORT_EMAIL`: your own address
+   - `OPERATOR_ADDRESS`: your business mailing address
+   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`: from step 3 (you can come back and add them)
+3. **Google sign-in:** follow "1. Set up Google" above, but use `https://<service-name>.onrender.com` as the
+   home page, `https://<service-name>.onrender.com/auth/google/callback` as the redirect address, and leave
+   out `gmail.readonly` (`ALLOW_BOUNCE_CHECKING` is already off). Add each person who will try it as a
+   **test user**.
+4. **Keep it awake (optional):** free Render apps fall asleep after 15 minutes without visitors, and the
+   first visit then takes about a minute. A free monitor at <https://uptimerobot.com> that opens
+   `https://<service-name>.onrender.com/healthz` every 5 minutes keeps it awake.
+
+Every push to `main` deploys again on its own.
+
+**Limits of the free set-up.** Google keeps the app in "Testing": only listed test users (up to 100) can
+sign in, and they reconnect Gmail every 7 days. Removing that needs Google's verification, which needs a
+domain you own. Render can restart a free app at any time; a send that was running then stops, and sending
+the same campaign again carries on where it stopped. Billing stays off until the Stripe settings are filled
+in. Move to a paid plan and your own domain before real customers depend on it.
+
 ## 3. Run it on your own computer (for development)
 
 ```

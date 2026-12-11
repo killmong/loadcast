@@ -7,3 +7,4 @@ httpx==0.29.0
 python-multipart==0.0.34
 pydantic-settings==2.16.4
 tzdata==2026.6
+psycopg[binary]==3.3.10

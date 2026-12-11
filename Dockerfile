@@ -20,4 +20,5 @@ USER app
 ENV DATABASE_URL=sqlite:////data/sgrmailer.db
 EXPOSE 8000
 # One worker on purpose: sending runs in background threads inside this process.
-CMD ["python", "-m", "uvicorn", "app.main:app", "--app-dir", "backend", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+# PORT is set by hosts such as Render; 8000 otherwise.
+CMD ["sh", "-c", "exec python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips '*'"]

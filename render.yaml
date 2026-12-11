@@ -1,0 +1,39 @@
+# Render Blueprint: one free web service built from the Dockerfile.
+# The database is a free Neon Postgres (Render's free web services have no lasting disk).
+# In Render: New > Blueprint > pick this repository. Then fill in the values marked "sync: false".
+services:
+  - type: web
+    name: loadcast
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: main
+    autoDeploy: true
+    healthCheckPath: /healthz
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true          # made once by Render; never change it afterwards
+      - key: DATABASE_URL
+        sync: false                  # Neon connection string, postgresql://...?sslmode=require
+      - key: APP_URL
+        sync: false                  # e.g. https://loadcast.onrender.com (no trailing slash)
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false                  # your own Google address
+      - key: SUPPORT_EMAIL
+        sync: false
+      - key: OPERATOR_ADDRESS
+        sync: false                  # your business address, for the terms and privacy pages
+      - key: OPERATOR_NAME
+        value: Loadcast
+      - key: SIGNUP_MODE
+        value: public
+      - key: ALLOWED_DOMAINS
+        value: ""
+      - key: ALLOW_BOUNCE_CHECKING
+        value: "false"               # avoids Google's paid security review; see README
+      - key: TIMEZONE
+        value: America/New_York

@@ -11,15 +11,25 @@ _engine = None
 _Session = None
 
 
+def normalize_url(url):
+    """Hosted Postgres gives URLs like postgres://... or postgresql://...; use the psycopg 3 driver."""
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
 def init_engine(url=None):
     global _engine, _Session
-    url = url or get_settings().database_url
+    url = normalize_url(url or get_settings().database_url)
     kwargs = {}
     if url.startswith("sqlite"):
         path = url.split("///", 1)[-1]
         if path and path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         kwargs["connect_args"] = {"check_same_thread": False, "timeout": 30}
+    else:  # hosted databases close idle connections; recycle before they do
+        kwargs.update(pool_size=5, max_overflow=5, pool_recycle=280)
     _engine = create_engine(url, pool_pre_ping=True, **kwargs)
     if url.startswith("sqlite"):
         @event.listens_for(_engine, "connect")
