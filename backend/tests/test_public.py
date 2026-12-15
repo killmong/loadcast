@@ -116,6 +116,52 @@ def test_checkout_and_portal_call_stripe(public, browser, monkeypatch):
     assert data["customer_email"] == "joe@truckco.com" and data["subscription_data[trial_period_days]"] == 14
 
 
+def test_company_accounts_have_no_plan_limits_in_public_mode(public, browser):
+    ann = browser()
+    ann.sign_in("ann@sgrlogistics.us", "Ann")
+    me = ann.me()
+    assert me["org"]["plan"] == "internal" and me["org"]["plan_name"] == "Company"
+    assert me["max_daily_cap"] == 2000  # the server's MAX_DAILY_CAP, not Free's 50
+    assert ann.post("/api/me/settings", json={"daily_cap": 1500, "delay_seconds": 3}).status_code == 200
+    team = ann.get("/api/team").json()
+    assert team["catalog"] == [] and team["plan"]["seats"] is None
+
+    # a second company account joins the same company team, no seat limit
+    bob = browser()
+    bob.sign_in("bob@sgrlogistics.us")
+    assert org_id_of("bob@sgrlogistics.us") == org_id_of("ann@sgrlogistics.us")
+
+    # outsiders still get their own Free team
+    joe = browser()
+    joe.sign_in("joe@truckco.com")
+    assert joe.me()["org"]["plan"] == "free" and joe.me()["max_daily_cap"] == 50
+
+
+def test_site_admin_with_any_address_gets_company_plan(public, browser, monkeypatch):
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "admin_emails", "owner@gmail.com")
+    b = browser()
+    b.sign_in("owner@gmail.com")
+    assert b.me()["org"]["plan"] == "internal" and b.me()["max_daily_cap"] == 2000
+
+
+def test_company_account_on_free_team_moves_to_company_plan(public, browser, monkeypatch):
+    from app import db as dbmod
+    from app.models import Organization, User
+    from app.services import orgs
+    ann = browser()
+    ann.sign_in("ann@sgrlogistics.us")
+    # as if the account was made before this change: alone on a Free team
+    with dbmod.session_scope() as db:
+        u = db.scalar(select(User).where(User.email == "ann@sgrlogistics.us"))
+        orgs.new_team(db, u)
+    old = org_id_of("ann@sgrlogistics.us")
+    ann.sign_in("ann@sgrlogistics.us")  # next sign-in moves it
+    assert ann.me()["org"]["plan"] == "internal"
+    with dbmod.session_scope() as db:
+        assert db.get(Organization, old) is None  # the empty Free team is gone
+
+
 def test_billing_is_off_in_private_mode(browser):
     b = browser()
     b.sign_in("ann@sgrlogistics.us")

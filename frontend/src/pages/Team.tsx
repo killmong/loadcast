@@ -110,6 +110,9 @@ export default function TeamPage() {
                 {t.subscription.renews && <>, renews {fmtDate(t.subscription.renews, false)}</>}.</>
             )}
           </p>
+          {t.plan.plan === "internal" ? (
+            <p className="hint">Company account: no billing and no plan limits. Gmail's own daily limit still applies.</p>
+          ) : <>
           <div className="plans">
             {t.catalog.map((p) => (
               <div key={p.plan} className={"plan" + (p.plan === t.plan.plan ? " current" : "")}>
@@ -141,6 +144,7 @@ export default function TeamPage() {
               </button>
             </p>
           )}
+          </>}
         </div>
       )}
 

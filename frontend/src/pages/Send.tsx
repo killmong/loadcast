@@ -39,6 +39,8 @@ export default function SendPage() {
   const [template, setTemplate] = useState(templates.includes("rate_request") ? "rate_request" : templates[0] || "");
   const [fields, setFields] = useState<Field[]>([]);
   const [tplFiles, setTplFiles] = useState<{ name: string; size: number }[]>([]);
+  const [tplSubject, setTplSubject] = useState("");
+  const [subject, setSubject] = useState(""); // empty = the template's subject
   const [values, setValues] = useState<Record<string, string>>({});
   const [signature, setSignature] = useState(true);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -72,6 +74,7 @@ export default function SendPage() {
       .then((t) => {
         setFields(t.fields);
         setTplFiles(t.files);
+        setTplSubject(t.subject || "");
       })
       .catch((e) => setError(e.message));
   }, [template]);
@@ -95,6 +98,7 @@ export default function SendPage() {
     port,
     services: picked,
     template,
+    subject: subject.trim(),
     campaign,
     limit: limit ? Number(limit) : null,
     values,
@@ -220,7 +224,7 @@ export default function SendPage() {
         <div className="row">
           <label className="field grow">
             <span>Email template</span>
-            <select value={template} onChange={(e) => { setTemplate(e.target.value); setValues({}); setPreview(null); }}>
+            <select value={template} onChange={(e) => { setTemplate(e.target.value); setValues({}); setSubject(""); setPreview(null); }}>
               {templates.map((t) => <option key={t}>{t}</option>)}
             </select>
           </label>
@@ -228,6 +232,17 @@ export default function SendPage() {
             <Link className="btn" to={`/templates?name=${encodeURIComponent(template)}`}>Edit this template</Link>
           </div>
         </div>
+
+        <label className="field">
+          <span>Subject <span className="opt">(optional)</span></span>
+          <input type="text" maxLength={500} value={subject} placeholder={tplSubject || "The template's subject"}
+            onChange={(e) => { setSubject(e.target.value); setPreview(null); }} />
+          <p className="hint">
+            Empty = the template's subject{tplSubject ? <> (<b>{tplSubject}</b>)</> : null}. Type your own to use it for
+            this send only; it can use the same {"{fields}"} as the template.
+            {subject && <> <button className="btn link" type="button" onClick={() => { setSubject(""); setPreview(null); }}>Use the template's subject</button></>}
+          </p>
+        </label>
 
         {fields.length > 0 && (
           <div className="subcard">

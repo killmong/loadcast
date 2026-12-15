@@ -7,7 +7,9 @@
 An admin's decision (disable, reject) always wins, even for domain addresses.
 
 Public mode (SIGNUP_MODE=public): any verified Google account gets in straight away, with a new team
-of its own on the Free plan, or joins the team whose owner invited it.
+of its own on the Free plan, or joins the team whose owner invited it. Accounts at an allowed domain
+(sgrlogistics.us), confirmed by Google Workspace, and ADMIN_EMAILS (whatever their address) instead join
+the company team on the Company plan: no billing and no plan limits.
 
 Email and password (ALLOW_PASSWORD_LOGIN): anyone may sign up, in either mode, but the account always
 waits for an admin, even for domain or admin addresses, because nobody has checked the address is theirs.
@@ -72,12 +74,17 @@ def sign_in(db: Session, profile: dict) -> User:
                         name=(profile.get("name") or "")[:200])
             db.add(user)
             db.flush()
-            if not (invite and orgs.join_from_invite(db, user, invite)):
+            if domain_ok or is_admin:
+                user.how = "admin" if is_admin else "domain"
+                orgs.join_company(db, user)
+            elif not (invite and orgs.join_from_invite(db, user, invite)):
                 orgs.new_team(db, user)
             tp.seed_templates(db, user)
             audit(db, email, "account_created", email, f"team={user.org.name}")
         elif user.status == "pending":
             user.status, user.decided_by, user.decided_at = "active", "automatic", now()
+        if (domain_ok or is_admin) and user.status == "active":
+            orgs.join_company(db, user)   # e.g. an account made before company accounts had no limits
     elif user is None:
         if domain_ok or invite or is_admin:
             how = "admin" if is_admin else "domain" if domain_ok else "invite"

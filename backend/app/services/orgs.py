@@ -34,6 +34,23 @@ def new_team(db: Session, user: User) -> Organization:
     return org
 
 
+def join_company(db: Session, user: User):
+    """Public mode: a verified company account (ALLOWED_DOMAINS, e.g. sgrlogistics.us) or a site admin
+    (ADMIN_EMAILS) works in the
+    one company team on the Company plan: no billing, no seat limit, the server's MAX_DAILY_CAP.
+    A company account still on a Free team of its own moves over; its empty Free team is deleted.
+    A paid (Pro) team is never left behind automatically."""
+    org = user.org
+    if org is not None and (org.plan == "internal" or plans.current(org) == "pro"):
+        return
+    company = default_org(db)
+    old = org
+    user.org_id, user.org_role, user.org = company.id, "member", company
+    db.flush()
+    if old is not None and not members(db, old) and not open_invites(db, old):
+        db.delete(old)
+
+
 def attach(db: Session, user: User):
     """Give a user without a team the right one."""
     if user.org_id:
@@ -74,8 +91,10 @@ def has_free_seat(db: Session, org: Organization, extra=1):
 
 
 def can_manage(user: User):
-    """Team owners manage their team. In private mode, site admins manage the one company."""
-    return user.org_role == "owner" or (not get_settings().public and user.is_admin)
+    """Team owners manage their team. Site admins manage the one company (private mode, and the
+    Company team of verified company accounts in public mode)."""
+    return user.org_role == "owner" or (user.is_admin and (
+        not get_settings().public or (user.org is not None and user.org.plan == "internal")))
 
 
 def require_manager(user: User):

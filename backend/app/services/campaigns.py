@@ -42,16 +42,21 @@ def purge_old_uploads(db: Session):
 
 
 def plan_campaign(db: Session, user: User, port, service_names, template_name, campaign=None, limit=None,
-                  values=None, include_signature=True, upload_ids=(), resend=False):
-    """resend: also email carriers already emailed in this campaign (the do-not-email list still applies)."""
+                  values=None, include_signature=True, upload_ids=(), resend=False, subject=""):
+    """resend: also email carriers already emailed in this campaign (the do-not-email list still applies).
+    subject: typed on the Send page for this send only; empty = the template's subject. It may use the
+    template's {fields} too."""
     rows = cr.load_rows(db, user)
     if not rows:
         raise UserError("Your carrier list is empty. Add carriers on the Carrier list page first.")
     port = cr.resolve_port(port, sorted({r["port"] for r in rows}))
     services = cr.resolve_services(service_names, sorted({r["service"] for r in rows if r["port"] == port}))
     t = tp.get_template(db, user, template_name)
-    fields = template_fields(t.body, t.subject)
-    optional = optional_fields(t.body, t.subject)
+    subject_tpl = " ".join((subject or "").split()) or t.subject
+    if len(subject_tpl) > 500:
+        raise UserError("The subject is too long (500 characters at most).")
+    fields = template_fields(t.body, subject_tpl)
+    optional = optional_fields(t.body, subject_tpl)
     values = {k: " ".join(str(v).split())[:500] for k, v in (values or {}).items() if k in fields}
     detail = " / ".join(values[f] for f in fields if values.get(f))
     campaign = ((campaign or "").strip() or " | ".join(x for x in (t.name, port, detail[:90]) if x))[:300]
@@ -91,14 +96,14 @@ def plan_campaign(db: Session, user: User, port, service_names, template_name, c
     sample = batch[0] if batch else recips[0]
     org = user.org
     company, address = (org.name, org.postal_address) if org else ("", "")
-    first = render_email(t.subject, t.body, sample, values, signature,
+    first = render_email(subject_tpl, t.body, sample, values, signature,
                          unsub_links.footer(company, address, unsub_links.link(user.id, sample["email"])))
     picture_bytes = sum(len(i["b64"]) * 3 // 4 for i in first["inline"])
     if sum(len(d) for _, d in files) + picture_bytes > tp.MAX_ATTACH_BYTES:
         raise UserError("Attachments and pictures must add up to 3 MB or less per email.")
     return {
         "campaign": campaign, "resend": bool(resend), "port": port, "services": services,
-        "template": {"name": t.name, "subject": t.subject, "body": t.body},
+        "template": {"name": t.name, "subject": subject_tpl, "body": t.body},
         "fields": fields, "values": values, "signature": signature, "attachments": files,
         "recips": recips, "todo": todo, "batch": batch, "status": status,
         "n_unsub": sum(1 for r in recips if r["email"] in unsub),

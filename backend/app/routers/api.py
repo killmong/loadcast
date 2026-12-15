@@ -318,6 +318,7 @@ class SendIn(BaseModel):
     port: str
     services: list[str] = []
     template: str
+    subject: str = ""          # empty = the template's subject
     campaign: str = ""
     limit: int | None = None
     values: dict[str, Any] = {}
@@ -329,7 +330,7 @@ class SendIn(BaseModel):
 
 def _plan(db, user, b: SendIn):
     return campaigns.plan_campaign(db, user, b.port, b.services, b.template, b.campaign, b.limit, b.values,
-                                   b.signature, b.attachments, b.resend)
+                                   b.signature, b.attachments, b.resend, subject=b.subject)
 
 
 def _remember_values(db, user, b: SendIn, plan):

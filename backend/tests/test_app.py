@@ -216,3 +216,29 @@ def test_deleting_user_removes_their_data(browser):
     with dbmod.session_scope() as db:
         assert db.scalar(select(func.count()).select_from(Carrier)) == 0
         assert db.scalar(select(func.count()).select_from(Template).where(Template.user_id == ann["id"])) == 0
+
+
+def test_own_subject_replaces_template_subject_for_one_send(browser):
+    b = browser()
+    b.sign_in("ann@sgrlogistics.us")
+    upload_list(b)
+    values = fill_values(b, "hot_load")
+    template_subject = b.get("/api/templates/hot_load").json()["subject"]
+
+    p = b.post("/api/send/preview", json={**SEND, "values": values, "subject": "  Need a truck   today  "}).json()
+    assert p["subject"] == "Need a truck today" and p["problems"] == []
+
+    FakeMailClient.outbox.clear()
+    assert b.post("/api/send/test", json={**SEND, "values": values, "subject": "Need a truck today"}).status_code == 200
+    assert FakeMailClient.outbox[-1]["subject"] == "[TEST] Need a truck today"
+
+    FakeMailClient.outbox.clear()
+    assert b.post("/api/send/start", json={**SEND, "values": values, "subject": "Need a truck today"}).status_code == 200
+    b.wait_job()
+    assert FakeMailClient.outbox and {m["subject"] for m in FakeMailClient.outbox} == {"Need a truck today"}
+
+    # empty = the template's subject; the template itself is unchanged
+    p = b.post("/api/send/preview", json={**SEND, "values": values, "subject": ""}).json()
+    assert "Need a truck" not in p["subject"]
+    assert b.get("/api/templates/hot_load").json()["subject"] == template_subject
+    assert b.post("/api/send/preview", json={**SEND, "values": values, "subject": "x" * 501}).status_code == 400

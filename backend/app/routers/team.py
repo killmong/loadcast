@@ -21,7 +21,7 @@ def team(user: User = Depends(active_user), db: Session = Depends(get_db)):
     manage = orgs.can_manage(user)
     lim = plans.limits(org)
     out = {"name": org.name, "postal_address": org.postal_address, "can_manage": manage, "public": s.public,
-           "billing": s.billing_enabled, "plan": lim, "catalog": plans.catalog() if s.public else [],
+           "billing": s.billing_enabled, "plan": lim, "catalog": plans.catalog() if s.public and lim["plan"] != "internal" else [],
            "subscription": {"status": org.subscription_status, "renews": iso(org.current_period_end),
                             "has_customer": bool(org.stripe_customer_id)},
            "members": [], "invites": [], "seats_used": None}
