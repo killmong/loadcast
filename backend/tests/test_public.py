@@ -26,6 +26,9 @@ def test_everyone_is_free_with_the_full_daily_limit(public, browser):
     me = b.me()
     assert me["status"] == "active" and me["max_daily_cap"] == 2000  # the server's MAX_DAILY_CAP
     assert b.post("/api/me/settings", json={"daily_cap": 1500, "delay_seconds": 3}).status_code == 200
+    assert b.post("/api/me/settings", json={"daily_cap": 1500, "delay_seconds": 1}).status_code == 200
+    assert b.me()["delay_seconds"] == 1
+    assert b.post("/api/me/settings", json={"daily_cap": 1500, "delay_seconds": 0.5}).status_code == 400
     s = b.get("/api/session").json()
     assert s["public"] and not s["billing"] and s["plans"] == []
     # no team page, no billing, even with Stripe keys set

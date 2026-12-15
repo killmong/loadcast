@@ -116,9 +116,9 @@ class SettingsIn(BaseModel):
 def save_settings(body: SettingsIn, user: User = Depends(active_user), db: Session = Depends(get_db)):
     cap = plans.limits(user.org)["daily_cap"]
     if not 1 <= body.daily_cap <= cap:
-        raise UserError(f"Daily limit must be between 1 and {cap:,} on your plan.")
-    if not 2 <= body.delay_seconds <= 120:
-        raise UserError("Pause between emails must be between 2 and 120 seconds.")
+        raise UserError(f"Daily limit must be between 1 and {cap:,}.")
+    if not 1 <= body.delay_seconds <= 120:
+        raise UserError("Pause between emails must be between 1 and 120 seconds.")
     user.daily_cap, user.delay_seconds = body.daily_cap, body.delay_seconds
     db.commit()
     return {"ok": True}

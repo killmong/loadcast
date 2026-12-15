@@ -89,8 +89,8 @@ export default function SettingsPage() {
           </label>
           <label className="field grow">
             <span>Seconds between emails</span>
-            <input type="number" min={2} max={120} step={0.5} value={delay} onChange={(e) => setDelay(e.target.value)} />
-            <p className="hint">At least 2. Slower looks more natural to spam filters.</p>
+            <input type="number" min={1} max={120} step={0.5} value={delay} onChange={(e) => setDelay(e.target.value)} />
+            <p className="hint">At least 1. At 1 second, 300 emails take about 5 to 10 minutes. Slower looks more natural to spam filters, so use 1 only on a mailbox that already sends a lot.</p>
           </label>
         </div>
         <button className="btn primary" type="button" onClick={() =>
