@@ -11,7 +11,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .config import get_settings
 from .db import init_engine, session_scope
-from .routers import admin, api, auth, public, team
+from .routers import admin, api, auth, public
 from .security import UserError
 from .services import orgs, sender
 
@@ -65,7 +65,6 @@ def create_app(start_background=True):
     app.include_router(auth.router)
     app.include_router(api.router)
     app.include_router(admin.router)
-    app.include_router(team.router)
     app.include_router(public.router)
 
     @app.get("/healthz")

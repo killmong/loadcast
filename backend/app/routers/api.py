@@ -44,7 +44,9 @@ def me_json(db: Session, user: User):
         "daily_cap": plans.effective_cap(user), "delay_seconds": user.delay_seconds,
         "max_daily_cap": lim["daily_cap"],
         "org": {"name": user.org.name if user.org else "", "plan": lim["plan"], "plan_name": lim["name"],
-                "can_manage": orgs.can_manage(user), "has_address": bool(user.org and user.org.postal_address)},
+                "can_manage": orgs.can_manage(user), "has_address": bool(user.org and user.org.postal_address),
+                "postal_address": user.org.postal_address if user.org else "",
+                "footer": dict(zip(("name", "address"), campaigns.footer_identity(user)))},
         "sent_today": campaigns.sent_today(db, user),
         "has_signature": bool(user.signature),
         "list": cr.summary(rows), "ports": cr.port_counts(rows), "can_undo": cr.can_undo(db, user),
@@ -81,6 +83,26 @@ def request_note(body: RequestNote, user: User = Depends(any_user), db: Session 
     if user.status != "pending":
         raise UserError("Your access was already decided.")
     user.request_note = body.note.strip()
+    db.commit()
+    return {"ok": True}
+
+
+class CompanyIn(BaseModel):
+    name: str = Field(..., max_length=200)
+    postal_address: str = Field("", max_length=500)
+
+
+@router.post("/me/company")
+def save_company(body: CompanyIn, user: User = Depends(active_user), db: Session = Depends(get_db)):
+    """The company name and mailing address at the bottom of every email (and on the unsubscribe page)."""
+    if not orgs.can_manage(user):
+        raise UserError("Only a site admin can change the company details.")
+    name = " ".join(body.name.split())
+    if not name:
+        raise UserError("Type your company name.")
+    user.org.name = name
+    user.org.postal_address = " ".join(body.postal_address.split())
+    audit(db, user.email, "company_details", name)
     db.commit()
     return {"ok": True}
 

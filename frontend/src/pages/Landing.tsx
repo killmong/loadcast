@@ -30,19 +30,19 @@ const STEPS = [
 
 const FEATURES = [
   { icon: "✉", title: "Your own Gmail", text: "No new sending domain to warm up. Carriers see your name and reply to your inbox." },
-  { icon: "⚖", title: "Built-in compliance", text: "Unsubscribe link, your mailing address and one-click unsubscribe headers on every email." },
+  { icon: "⚖", title: "Built-in compliance", text: "Unsubscribe link, a mailing address and one-click unsubscribe headers on every email." },
   { icon: "↺", title: "Bounce clean-up", text: "Addresses that fail or bounce come off your list on their own, so your mailbox stays healthy." },
   { icon: "⏱", title: "Safe daily limits", text: "Pick how many emails a day and how fast. Long sends keep going after you close the page." },
   { icon: "☰", title: "Templates that fill themselves", text: "Hot load, rate request, intro, follow-up. Fields you type once are reused next time." },
-  { icon: "👥", title: "Made for teams", text: "Invite your dispatchers. Everyone keeps their own lists and history; you manage one bill." },
+  { icon: "👥", title: "Free for everyone", text: "No plans, no card, no seats. Each dispatcher signs in and keeps their own lists and history." },
 ];
 
 const FAQ = [
   ["Does it send from my own email address?", "Yes. You connect your Gmail or Google Workspace account and every email goes out from it. Copies appear in your Sent folder and replies come to your inbox."],
   ["Will this land my mailbox in spam?", "It sends one email at a time with a pause between each, keeps to a daily limit you choose, removes bounced addresses and adds unsubscribe links. Those are the things mailbox providers look for."],
-  ["How many emails can I send?", "Free: 50 a day. Pro: up to 2,000 a day per person. Gmail itself allows about 500 a day for personal accounts and 2,000 for Google Workspace."],
-  ["Can my whole team use it?", "Yes. On Pro, the owner invites teammates by email. Each person connects their own Gmail and keeps their own carrier list and history."],
-  ["Can I cancel any time?", "Yes. Cancel from Team & billing; you keep Pro until the end of the period you paid for. You can also download all your data or delete your account in Settings."],
+  ["How many emails can I send?", "As many as your daily limit, which you set yourself. Gmail itself allows about 500 a day for personal accounts and 2,000 for Google Workspace."],
+  ["Does it cost anything?", "No. It is free for everyone: no plans, no card. Each person signs in, connects their own Gmail and keeps their own carrier list and history."],
+  ["Can I leave any time?", "Yes. You can download all your data or delete your account in Settings."],
 ];
 
 export default function Landing({ session, error }: { session: SessionInfo; error: string }) {
@@ -218,7 +218,7 @@ export default function Landing({ session, error }: { session: SessionInfo; erro
                 )}
               </div>
             )}
-            <p className="lp-fine">Free plan, no card needed. By signing in you agree to the <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.</p>
+            <p className="lp-fine">Free, no card needed. By signing in you agree to the <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.</p>
             {session.dev_login && <div className="notice warn">Test mode: sign-in does not use Google (DEV_LOGIN is on).</div>}
           </div>
 

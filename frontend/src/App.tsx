@@ -9,7 +9,6 @@ import ListsPage from "./pages/Lists";
 import SendPage from "./pages/Send";
 import SettingsPage from "./pages/Settings";
 import SignInPage from "./pages/SignIn";
-import TeamPage from "./pages/Team";
 import ThemeToggle from "./components/ThemeToggle";
 import TemplatesPage from "./pages/Templates";
 import WaitingPage from "./pages/Waiting";
@@ -87,7 +86,6 @@ function Shell() {
     ["/templates", "Templates & signature"],
     ["/history", "History"],
     ["/lists", "Bounced & do-not-email"],
-    ["/team", session.public ? "Team & billing" : "Company"],
     ["/settings", "Settings"],
   ];
   if (m.role === "admin") tabs.push(["/admin", "Users & access"]);
@@ -97,11 +95,6 @@ function Shell() {
       <header>
         <div className="bar">
           <div className="brand">{session.product_name}</div>
-          {session.public && m.org && (
-            <NavLink to="/team" className={"pill" + (m.org.plan === "free" ? " warn" : " ok")}>
-              {m.org.plan_name} plan{m.org.plan === "free" && m.org.can_manage ? " · Upgrade" : ""}
-            </NavLink>
-          )}
           {!m.gmail?.connected ? (
             <NavLink to="/settings" className="pill warn">
               Connect Gmail to send
@@ -128,7 +121,7 @@ function Shell() {
           <Route path="/templates" element={<TemplatesPage />} />
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/lists" element={<ListsPage />} />
-          <Route path="/team" element={<TeamPage />} />
+          <Route path="/team" element={<Navigate to="/settings" replace />} />
           <Route path="/settings" element={<SettingsPage />} />
           {m.role === "admin" && <Route path="/admin" element={<AdminPage />} />}
           <Route path="*" element={<Navigate to="/" replace />} />

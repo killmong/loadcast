@@ -242,3 +242,24 @@ def test_own_subject_replaces_template_subject_for_one_send(browser):
     assert "Need a truck" not in p["subject"]
     assert b.get("/api/templates/hot_load").json()["subject"] == template_subject
     assert b.post("/api/send/preview", json={**SEND, "values": values, "subject": "x" * 501}).status_code == 400
+
+
+def test_own_subject_makes_shipment_details_optional(browser):
+    b = browser()
+    b.sign_in("ann@sgrlogistics.us")
+    upload_list(b)
+    # the template's subject needs every detail
+    p = b.post("/api/send/preview", json={**SEND, "values": {}}).json()
+    assert any('"Delivery"' in x for x in p["problems"]) and any('"Equipment"' in x for x in p["problems"])
+    # an own subject: empty details are fine, and their rows are left out of the email
+    req = {**SEND, "values": {"weight": "40,000 lbs"}, "subject": "Need a truck today"}
+    p = b.post("/api/send/preview", json=req).json()
+    assert p["problems"] == []
+    FakeMailClient.outbox.clear()
+    assert b.post("/api/send/start", json=req).status_code == 200
+    b.wait_job()
+    body = FakeMailClient.outbox[0]["body"]
+    assert "40,000 lbs" in body and ">Equipment<" not in body and ">Delivery<" not in body and "{" not in body
+    # a detail the own subject uses is still needed
+    p = b.post("/api/send/preview", json={**SEND, "values": {}, "subject": "Truck to {delivery}"}).json()
+    assert any('"Delivery"' in x for x in p["problems"]) and not any('"Equipment"' in x for x in p["problems"])

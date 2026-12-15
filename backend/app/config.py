@@ -61,7 +61,7 @@ class Settings(BaseSettings):
     operator_address: str = ""
     support_email: str = ""
     # Private mode only: the one company's mailing address, put in every email's footer (CAN-SPAM).
-    # In public mode each team types its own on the Team & billing page.
+    # The postal address in every email footer (falls back to OPERATOR_ADDRESS).
     company_address: str = ""
 
     # Stripe billing (public mode). Leave empty to switch billing off.
@@ -81,7 +81,19 @@ class Settings(BaseSettings):
 
     @property
     def billing_enabled(self):
-        return bool(self.public and self.stripe_secret_key and self.stripe_price_pro)
+        """Loadcast is free for everyone: no paid plans, so Stripe billing is always off."""
+        return False
+
+    @property
+    def footer_name(self):
+        """The sender shown in every email footer and on the unsubscribe page."""
+        return self.operator_name
+
+    @property
+    def footer_address(self):
+        """The postal address in every email footer (CAN-SPAM): COMPANY_ADDRESS, else OPERATOR_ADDRESS.
+        Set on the server; nobody types it on the site."""
+        return (self.company_address or self.operator_address).strip()
 
     @property
     def domains(self):

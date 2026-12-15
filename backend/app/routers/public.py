@@ -1,4 +1,4 @@
-"""Pages anyone can open without signing in: unsubscribe links, terms, privacy, and Stripe's webhook."""
+"""Pages anyone can open without signing in: unsubscribe links, terms and privacy. (Stripe's webhook is off.)"""
 import html
 import json
 import logging
@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..db import get_db
 from ..models import User
-from ..services import billing
+from ..services import billing, campaigns
 from ..services.carriers import EXAMPLE_CSV
 from ..services import unsubscribe as unsub
 
@@ -44,7 +44,7 @@ def unsubscribe_page(token: str, db: Session = Depends(get_db)):
     if not found:
         return page("Link not valid", "<h1>This link is not valid</h1><p>It may have been cut off. "
                     "Reply to the email and ask to be removed instead.</p>", 404)
-    who = html.escape((user.org.name if user and user.org else "") or (user.email if user else "this sender"))
+    who = html.escape((campaigns.footer_identity(user)[0] if user else "") or (user.email if user else "this sender"))
     return page("Unsubscribe", f"<h1>Unsubscribe</h1><p>Stop emails from <b>{who}</b> to "
                 f"<b>{html.escape(found[1])}</b>?</p><form method=\"post\"><button>Unsubscribe</button></form>")
 
@@ -90,14 +90,12 @@ you do not use the service for spam, phishing, malware, or anything illegal. You
 policies and sending limits.</p>
 <h2>3. Suspension</h2><p>We may pause sending or close accounts that break these terms, that cause many bounces
 or complaints, or that put the service's standing with Google at risk.</p>
-<h2>4. Plans and payment</h2><p>Paid plans are billed in advance, monthly, per person, through Stripe, and renew
-until cancelled. You can cancel at any time under Team &amp; billing; access to the paid plan continues until the
-end of the period already paid. Except where the law requires otherwise, payments are not refunded.</p>
+<h2>4. Price</h2><p>The service is free. There are no paid plans.</p>
 <h2>5. Your data</h2><p>Your carrier lists, templates and history are yours. You can download them or delete
 your account at any time in Settings. See the <a href="/privacy">Privacy Policy</a>.</p>
 <h2>6. No warranty; limitation of liability</h2><p>The service is provided "as is". We do not promise that every
-email will be delivered. To the extent the law allows, our total liability is limited to the amount you paid us in
-the 12 months before the claim.</p>
+email will be delivered. As the service is free, to the extent the law allows we are not liable for any loss
+that comes from using it.</p>
 <h2>7. Changes</h2><p>We may change these terms; we will tell account holders by email before important changes
 take effect.</p>
 <h2>Contact</h2><p><a href="mailto:{v['email']}">{v['email']}</a></p>""")
@@ -122,18 +120,17 @@ def privacy():
 {gmail_scope}. The token is stored encrypted.</li>
 <li><b>What you put in:</b> carrier lists, templates, signature, attachments, do-not-email lists, and a log of the
 emails you sent (address, time, result).</li>
-<li><b>Billing:</b> handled by Stripe. We keep your Stripe customer number and plan, never your card.</li>
 <li><b>People who unsubscribe:</b> their email address, on the do-not-email list of the sender they unsubscribed
 from.</li></ul>
 <h2>How we use it</h2><p>Only to run the service for you: to send the emails you ask it to send, show your
-history, keep bad and unsubscribed addresses off your lists, bill you, and keep the service secure. We do not sell
+history, keep bad and unsubscribed addresses off your lists, and keep the service secure. We do not sell
 data, show ads, or use your data to train AI models.</p>
 <h2>Google user data</h2><p>{v['product']}'s use and transfer of information received from Google APIs adheres to
 the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data
 Policy</a>, including the Limited Use requirements. {reads} No person at {v['operator']} reads your email, except with your permission to
 help with a problem, for security, or when the law requires it.</p>
-<h2>Who else sees it</h2><p>Our hosting provider (which stores the database), Google (which sends your email)
-and Stripe (payments). Each of your teammates sees only their own lists and history.</p>
+<h2>Who else sees it</h2><p>Our hosting provider (which stores the database) and Google (which sends your
+email). Other users of the service cannot see your lists or history.</p>
 <h2>Keeping and deleting</h2><p>We keep your data while you have an account. Settings &gt; Delete my account
 removes your data and Gmail access straight away; backups are overwritten within 30 days. You can also remove the
 service's access at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.
@@ -147,8 +144,8 @@ per-user separation of data.</p>
 @router.post("/stripe/webhook")
 async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
     s = get_settings()
-    if not s.stripe_webhook_secret:
-        raise HTTPException(404)
+    if not (s.billing_enabled and s.stripe_webhook_secret):
+        raise HTTPException(404)  # no paid plans: billing is off
     payload = await request.body()
     if not billing.verify(payload, request.headers.get("stripe-signature", ""), s.stripe_webhook_secret):
         raise HTTPException(400, "bad signature")

@@ -20,6 +20,8 @@ export default function SettingsPage() {
   const [params, setParams] = useSearchParams();
   const [cap, setCap] = useState(String(me.daily_cap));
   const [delay, setDelay] = useState(String(me.delay_seconds));
+  const [company, setCompany] = useState(me.org?.name ?? "");
+  const [address, setAddress] = useState(me.org?.postal_address ?? "");
   const gmail = me.gmail!;
 
   useEffect(() => {
@@ -82,7 +84,7 @@ export default function SettingsPage() {
             <p className="hint">
               Start around 300. A mailbox that suddenly emails hundreds of outside addresses can be blocked from sending, so raise this slowly.
               Google Workspace allows about 2,000 a day; a free Gmail account 500.
-              {session.public && me.org && <> Your {me.org.plan_name} plan allows up to {me.max_daily_cap?.toLocaleString()}.</>}
+              {me.max_daily_cap ? <> This site allows up to {me.max_daily_cap.toLocaleString()}.</> : null}
             </p>
           </label>
           <label className="field grow">
@@ -95,6 +97,33 @@ export default function SettingsPage() {
           post("/api/me/settings", { daily_cap: Number(cap), delay_seconds: Number(delay) }).then(() => { toast("Settings saved."); refresh(); }).catch((e) => toast(e.message, "err"))
         }>Save settings</button>
       </div>
+
+      {me.org && (
+        <div className="card">
+          <h2>Company details</h2>
+          <p className="hint">Shown at the bottom of every email you send and on the unsubscribe page. The law (CAN-SPAM) requires a mailing address there.</p>
+          {me.org.can_manage ? (
+            <>
+              <div className="row">
+                <label className="field grow">
+                  <span>Company name</span>
+                  <input value={company} maxLength={200} onChange={(e) => setCompany(e.target.value)} />
+                </label>
+                <label className="field grow">
+                  <span>Mailing address</span>
+                  <input value={address} maxLength={500} placeholder={me.org.footer.address || "123 Main St, Savannah, GA 31401"} onChange={(e) => setAddress(e.target.value)} />
+                  <p className="hint">A street address or P.O. box where you get post.{!address.trim() && me.org.footer.address ? " Left empty, the address shown in the box is used." : ""}</p>
+                </label>
+              </div>
+              <button className="btn primary" type="button" onClick={() =>
+                post("/api/me/company", { name: company, postal_address: address }).then(() => { toast("Company details saved."); refresh(); }).catch((e) => toast(e.message, "err"))
+              }>Save company details</button>
+            </>
+          ) : (
+            <p>Your emails end with: <b>{me.org.footer.name}</b>{me.org.footer.address ? <>, {me.org.footer.address}</> : " (no address yet: ask a site admin to add it)"}.</p>
+          )}
+        </div>
+      )}
 
       <div className="card">
         <h2>Appearance</h2>
@@ -112,7 +141,6 @@ export default function SettingsPage() {
         <h2>Delete my account</h2>
         <p>
           This deletes your carrier list, templates, signature, lists and history, and removes access to your Gmail. It cannot be undone.
-          {session.public && me.org?.can_manage && " If you own a team, the next teammate becomes its owner; if you are the only one, the team and its subscription are cancelled."}
         </p>
         <div className="row" style={{ alignItems: "flex-end" }}>
           <label className="field grow">

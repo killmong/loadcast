@@ -45,7 +45,8 @@ def plan_campaign(db: Session, user: User, port, service_names, template_name, c
                   values=None, include_signature=True, upload_ids=(), resend=False, subject=""):
     """resend: also email carriers already emailed in this campaign (the do-not-email list still applies).
     subject: typed on the Send page for this send only; empty = the template's subject. It may use the
-    template's {fields} too."""
+    template's {fields} too. With an own subject, the shipment details in the body become optional: a line
+    whose detail is left empty is left out of the email (details used in the subject itself are still needed)."""
     rows = cr.load_rows(db, user)
     if not rows:
         raise UserError("Your carrier list is empty. Add carriers on the Carrier list page first.")
@@ -58,6 +59,13 @@ def plan_campaign(db: Session, user: User, port, service_names, template_name, c
     fields = template_fields(t.body, subject_tpl)
     optional = optional_fields(t.body, subject_tpl)
     values = {k: " ".join(str(v).split())[:500] for k, v in (values or {}).items() if k in fields}
+    body_tpl = t.body
+    if (subject or "").strip():
+        in_subject = set(template_fields(subject_tpl))
+        skip = [f for f in fields if f not in in_subject and f not in optional and not values.get(f)]
+        optional = set(optional) | {f for f in fields if f not in in_subject}
+        for f in skip:  # {equipment} -> {equipment|}: its line is left out when empty
+            body_tpl = body_tpl.replace("{" + f + "}", "{" + f + "|}")
     detail = " / ".join(values[f] for f in fields if values.get(f))
     campaign = ((campaign or "").strip() or " | ".join(x for x in (t.name, port, detail[:90]) if x))[:300]
     recips = cr.build_recipients(rows, [port], services)
@@ -94,16 +102,15 @@ def plan_campaign(db: Session, user: User, port, service_names, template_name, c
                                 "later: daily limit reached" if i >= room else "later: beyond limit")
     batch = todo[:limit]
     sample = batch[0] if batch else recips[0]
-    org = user.org
-    company, address = (org.name, org.postal_address) if org else ("", "")
-    first = render_email(subject_tpl, t.body, sample, values, signature,
+    company, address = footer_identity(user)
+    first = render_email(subject_tpl, body_tpl, sample, values, signature,
                          unsub_links.footer(company, address, unsub_links.link(user.id, sample["email"])))
     picture_bytes = sum(len(i["b64"]) * 3 // 4 for i in first["inline"])
     if sum(len(d) for _, d in files) + picture_bytes > tp.MAX_ATTACH_BYTES:
         raise UserError("Attachments and pictures must add up to 3 MB or less per email.")
     return {
         "campaign": campaign, "resend": bool(resend), "port": port, "services": services,
-        "template": {"name": t.name, "subject": subject_tpl, "body": t.body},
+        "template": {"name": t.name, "subject": subject_tpl, "body": body_tpl},
         "fields": fields, "values": values, "signature": signature, "attachments": files,
         "recips": recips, "todo": todo, "batch": batch, "status": status,
         "n_unsub": sum(1 for r in recips if r["email"] in unsub),
@@ -118,11 +125,20 @@ def plan_campaign(db: Session, user: User, port, service_names, template_name, c
     }
 
 
+def footer_identity(user: User):
+    """Name and postal address at the bottom of every email: the ones typed in Settings > Company details,
+    or the server's (OPERATOR_NAME and COMPANY_ADDRESS / OPERATOR_ADDRESS) when none is typed."""
+    org, s = user.org, get_settings()
+    if org and (org.postal_address or "").strip():
+        return org.name or s.footer_name, org.postal_address.strip()
+    return s.footer_name, s.footer_address
+
+
 def sending_blocks(db: Session, user: User, address):
     """Reasons this user may not send right now, whatever the campaign."""
     out = []
     if not (address or "").strip():
-        out.append("Add your company's mailing address on the Team & billing page. "
+        out.append("Add your company's mailing address in Settings > Company details. "
                    "The law (CAN-SPAM) requires it at the bottom of every email.")
     since = now() - timedelta(days=7)
     sent = db.scalar(select(func.count()).select_from(SendLog).where(

@@ -86,7 +86,10 @@ export type Me = {
   can_undo?: boolean;
   templates?: string[];
   running_job?: Job | null;
-  org?: { name: string; plan: "internal" | "free" | "pro"; plan_name: string; can_manage: boolean; has_address: boolean };
+  org?: {
+    name: string; plan: "internal" | "free" | "pro"; plan_name: string; can_manage: boolean; has_address: boolean;
+    postal_address: string; footer: { name: string; address: string };
+  };
 };
 
 export type PlanCard = { plan: string; name: string; price: string; per: string; points: string[] };

@@ -250,10 +250,11 @@ export default function SendPage() {
               <h3>Shipment details</h3>
               <button className="btn link" type="button" onClick={fillLast}>Fill in the last shipment's details</button>
             </div>
+            {subject.trim() && <p className="hint">You typed your own subject, so these are optional: a line whose box is left empty is left out of the email.</p>}
             <div className="fields-grid">
               {fields.map((f) => (
                 <label key={f.name} className="field">
-                  <span>{f.label} {f.optional && <span className="opt">(optional)</span>}</span>
+                  <span>{f.label} {(f.optional || (subject.trim() && !subject.includes("{" + f.name))) && <span className="opt">(optional)</span>}</span>
                   <input type="text" value={values[f.name] || ""} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))} />
                 </label>
               ))}
