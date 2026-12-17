@@ -14,7 +14,8 @@ from ..config import get_settings
 from ..core import bounces as bn
 from ..core.google import READ_SCOPE
 from ..core.htmltools import EMAIL_RE
-from ..models import BadEmail, Carrier, RemovedCarrier, SendLog, Unsubscribe, User, now
+from ..models import (BadEmail, Carrier, Customer, RemovedCarrier, RemovedCustomer, SendLog, Unsubscribe, User,
+                      now)
 from ..security import UserError
 
 
@@ -88,14 +89,19 @@ def _merge(rows, entry):
 
 
 def _take_off_list(db: Session, user: User, emails):
-    """Remove these addresses from the carrier list, keeping the rows so they can be put back."""
+    """Remove these addresses from the carrier and customer lists, keeping the rows so they can be put back."""
     if not emails:
         return 0
     gone = db.scalars(select(Carrier).where(Carrier.user_id == user.id, Carrier.email.in_(emails))).all()
     for c in gone:
         db.add(RemovedCarrier(user_id=user.id, port=c.port, service=c.service, email=c.email, name=c.name))
         db.delete(c)
-    return len({c.email for c in gone})
+    gone_customers = db.scalars(select(Customer).where(Customer.user_id == user.id, Customer.email.in_(emails))).all()
+    for c in gone_customers:
+        db.add(RemovedCustomer(user_id=user.id, group=c.group, email=c.email, name=c.name, company=c.company,
+                               city=c.city))
+        db.delete(c)
+    return len({c.email for c in gone} | {c.email for c in gone_customers})
 
 
 def _failure_entries(db: Session, user: User):
@@ -110,6 +116,12 @@ def _failure_entries(db: Session, user: User):
 
 def can_check_bounces(user: User):
     return get_settings().allow_bounce_checking and READ_SCOPE in (user.gmail_scopes or "").split()
+
+
+def can_read_replies(user: User):
+    """Follow-ups can skip people who replied: needs the same inbox permission as bounce checking
+    (always on with MAIL_BACKEND=fake, for testing)."""
+    return get_settings().mail_backend == "fake" or can_check_bounces(user)
 
 
 def find_bounces(db: Session, user: User, client, after=None):
@@ -187,7 +199,8 @@ def remove_now(db: Session, user: User, email):
 
 
 def put_back(db: Session, user: User, email):
-    """Put a removed address back on the carrier list, under the ports and services it had."""
+    """Put a removed address back on the carrier list (under the ports and services it had) and on the
+    customer list (in the groups it was in)."""
     email = (email or "").strip().lower()
     mine = db.scalars(select(BadEmail).where(BadEmail.user_id == user.id, BadEmail.email == email,
                                              BadEmail.status == "removed")).all()
@@ -203,6 +216,15 @@ def put_back(db: Session, user: User, email):
             have.add((s.port, s.service))
             db.add(Carrier(user_id=user.id, port=s.port, service=s.service, email=email, name=s.name))
             ports.add(s.port)
+        db.delete(s)
+    saved_c = db.scalars(select(RemovedCustomer).where(RemovedCustomer.user_id == user.id,
+                                                       RemovedCustomer.email == email)).all()
+    groups = set(db.scalars(select(Customer.group).where(Customer.user_id == user.id, Customer.email == email)))
+    for s in saved_c:
+        if s.group not in groups:
+            groups.add(s.group)
+            db.add(Customer(user_id=user.id, group=s.group, email=email, name=s.name, company=s.company, city=s.city))
+            ports.add(s.group)
         db.delete(s)
     stamp = now()
     for r in mine:

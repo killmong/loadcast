@@ -1,43 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { get, post, upload } from "../api";
 import { useApp } from "../context";
-
-type Check = {
-  upload_id: string;
-  filename: string;
-  kind: string;
-  ports: number;
-  rows: number;
-  unique_emails: number;
-  services: Record<string, number>;
-  port_list: { name: string; count: number }[];
-  bad_count: number;
-  bad_examples: string[];
-  no_port: number;
-  needs_port: boolean;
-  skipped_sheets: string[];
-  new_rows: number;
-  new_ports: string[];
-  current: { rows: number; unique_emails: number; ports: number };
-  excluded: number;
-};
+import { useCarriersStore, type CarrierCheck as Check } from "../store";
 
 type Row = { port: string; service: string; email: string; name: string };
 
 export default function CarriersPage() {
   const { me, refresh, toast } = useApp();
-  const [check, setCheck] = useState<Check | null>(null);
-  const [port, setPort] = useState("");
+  // the file being checked, the search and the "add one" form are kept while you visit other pages
+  const { check, checkPort: port, q, one, set } = useCarriersStore();
+  const setCheck = (check: Check | null) => set({ check });
+  const setPort = (checkPort: string) => set({ checkPort });
+  const setQ = (q: string) => set({ q });
+  const setOne = (one: { email: string; port: string; service: string; name: string }) => set({ one });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [over, setOver] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const [q, setQ] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
   const [total, setTotal] = useState(0);
   const [allServices, setAllServices] = useState<string[]>([]);
-  const [one, setOne] = useState({ email: "", port: "", service: "", name: "" });
 
   const loadRows = useCallback(() => {
     get("/api/carriers", { q, limit: 200 })
@@ -105,7 +88,8 @@ export default function CarriersPage() {
   const list = me.list!;
 
   return (
-    <>
+    <div className="two-col carriers-layout">
+      <div className="col">
       <div className="card">
         <h2>Your carrier list</h2>
         {list.rows ? (
@@ -123,7 +107,7 @@ export default function CarriersPage() {
             ↶ Undo last change
           </button>
         </div>
-        <p className="hint">Tip: download your list, change it in Excel, then upload it again below with <b>Replace my whole list</b>.</p>
+        <p className="hint">Tip: download your list, change it in Excel, then upload it again with <b>Replace my whole list</b>.</p>
       </div>
 
       <div className="card">
@@ -240,12 +224,13 @@ export default function CarriersPage() {
         }>Add carrier</button>
       </div>
 
-      <div className="card">
+      </div>
+      <div className="card panel fill-col">
         <div className="split">
           <h2>Carriers ({total})</h2>
           <input type="text" style={{ maxWidth: 320 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search email, name, port or service" />
         </div>
-        <div className="tablewrap">
+        <div className="tablewrap grow-list">
           <table>
             <thead><tr><th>Email</th><th>Name</th><th>Port</th><th>Service</th><th></th></tr></thead>
             <tbody>
@@ -269,6 +254,6 @@ export default function CarriersPage() {
 
       <datalist id="portOptions">{(me.ports || []).map((p) => <option key={p.name} value={p.name} />)}</datalist>
       <datalist id="serviceOptions">{allServices.map((s) => <option key={s} value={s} />)}</datalist>
-    </>
+    </div>
   );
 }

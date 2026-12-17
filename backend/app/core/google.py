@@ -208,6 +208,27 @@ class GmailClient:
             if not page:
                 return
 
+    def iter_senders(self, query, after_epoch):
+        """Yield {from, subject, date_ms} for each message matching query since after_epoch. Only the From
+        and Subject headers are fetched; the messages themselves are not opened."""
+        q = f"{query} after:{int(after_epoch)}"
+        page = None
+        while True:
+            params = {"q": q, "maxResults": 100}
+            if page:
+                params["pageToken"] = page
+            data = self._call("GET", GMAIL + "/messages", params=params) or {}
+            for m in data.get("messages", []):
+                msg = self._call("GET", f"{GMAIL}/messages/{m['id']}",
+                                 params=[("format", "metadata"), ("metadataHeaders", "From"),
+                                         ("metadataHeaders", "Subject")])
+                headers = {h["name"].lower(): h["value"] for h in msg.get("payload", {}).get("headers", [])}
+                yield {"from": headers.get("from", ""), "subject": headers.get("subject", ""),
+                       "date_ms": int(msg.get("internalDate") or 0)}
+            page = data.get("nextPageToken")
+            if not page:
+                return
+
     def _message(self, mid):
         msg = self._call("GET", f"{GMAIL}/messages/{mid}", params={"format": "full"})
         headers = {h["name"].lower(): h["value"] for h in msg.get("payload", {}).get("headers", [])}
@@ -249,3 +270,9 @@ class FakeMailClient:
 
     def iter_bounce_notices(self, query, after_epoch):
         return iter(())
+
+    # messages people sent you, for "skip anyone who replied": {"from", "subject", "date_ms"}
+    inbox = []
+
+    def iter_senders(self, query, after_epoch):
+        return iter([m for m in FakeMailClient.inbox if m["date_ms"] >= after_epoch * 1000])

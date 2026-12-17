@@ -84,6 +84,10 @@ export type Me = {
   list?: { rows: number; unique_emails: number; ports: number };
   ports?: { name: string; count: number }[];
   can_undo?: boolean;
+  customers?: { rows: number; unique_emails: number; groups: number };
+  groups?: { name: string; count: number }[];
+  customers_can_undo?: boolean;
+  can_read_replies?: boolean;
   templates?: string[];
   running_job?: Job | null;
   org?: {

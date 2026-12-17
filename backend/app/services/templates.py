@@ -24,6 +24,19 @@ def seed_templates(db: Session, user: User):
                         body=sanitize_html(body.lstrip("\r\n"))))
 
 
+def add_missing_seeds(db: Session, user: User, names):
+    """Add ready-made templates the user does not have (e.g. the customer ones, on their first customer list)."""
+    have = {n.casefold() for n in list_templates(db, user)}
+    for name in names:
+        path = SEED_DIR / f"{name}.html"
+        if name.casefold() in have or not path.exists():
+            continue
+        first, _, body = path.read_text(encoding="utf-8-sig").partition("\n")
+        db.add(Template(user_id=user.id, name=name, subject=first.split(":", 1)[1].strip(),
+                        body=sanitize_html(body.lstrip("\r\n"))))
+    db.flush()
+
+
 def list_templates(db: Session, user: User):
     return list(db.scalars(select(Template.name).where(Template.user_id == user.id).order_by(Template.name)))
 

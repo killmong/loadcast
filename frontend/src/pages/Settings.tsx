@@ -34,7 +34,7 @@ export default function SettingsPage() {
   const error = params.get("error");
 
   return (
-    <>
+    <div className="cards-grid">
       <div className="card">
         <h2>Your Gmail</h2>
         {error && <div className="notice err">{ERRORS[error] || "Something went wrong. Please try again."}</div>}
@@ -152,6 +152,6 @@ export default function SettingsPage() {
           }>Delete my account</button>
         </div>
       </div>
-    </>
+    </div>
   );
 }

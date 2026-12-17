@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { NavLink, Navigate, Route, Routes } from "react-router-dom";
-import { get, post, setCsrf, type SessionInfo } from "./api";
+import { Navigate, Route, Routes } from "react-router-dom";
+import { get, setCsrf, type SessionInfo } from "./api";
 import { Ctx, useApp, type Toast } from "./context";
 import AdminPage from "./pages/Admin";
 import CarriersPage from "./pages/Carriers";
+import CustomersPage from "./pages/Customers";
 import HistoryPage from "./pages/History";
 import ListsPage from "./pages/Lists";
 import SendPage from "./pages/Send";
 import SettingsPage from "./pages/Settings";
 import SignInPage from "./pages/SignIn";
-import ThemeToggle from "./components/ThemeToggle";
+import Layout from "./components/Layout";
+import { bindStoresTo } from "./store";
 import TemplatesPage from "./pages/Templates";
 import WaitingPage from "./pages/Waiting";
 import ResetPasswordPage from "./pages/ResetPassword";
@@ -58,12 +60,14 @@ export default function App() {
   if (window.location.pathname === "/reset-password") body = <ResetPasswordPage productName={session.product_name} />;
   else if (!me) body = <SignInPage session={session} />;
   else if (me.status !== "active") body = <WaitingPage me={me} refresh={refresh} />;
-  else
+  else {
+    bindStoresTo(me.email); // page data saved in this tab belongs to whoever is signed in
     body = (
       <Ctx.Provider value={{ session, me, refresh, toast }}>
         <Shell />
       </Ctx.Provider>
     );
+  }
 
   return (
     <>
@@ -79,56 +83,22 @@ export default function App() {
 }
 
 function Shell() {
-  const { me: m, session } = useApp();
-  const tabs: [string, string][] = [
-    ["/", "Send emails"],
-    ["/carriers", "Carrier list"],
-    ["/templates", "Templates & signature"],
-    ["/history", "History"],
-    ["/lists", "Bounced & do-not-email"],
-    ["/settings", "Settings"],
-  ];
-  if (m.role === "admin") tabs.push(["/admin", "Users & access"]);
-  const capLeft = (m.daily_cap ?? 0) - (m.sent_today ?? 0);
+  const { me: m } = useApp();
   return (
-    <>
-      <header>
-        <div className="bar">
-          <div className="brand">{session.product_name}</div>
-          {!m.gmail?.connected ? (
-            <NavLink to="/settings" className="pill warn">
-              Connect Gmail to send
-            </NavLink>
-          ) : (
-            <span className={"pill" + (capLeft > 0 ? " ok" : "")}>
-              Today: {m.sent_today} of {m.daily_cap} sent
-            </span>
-          )}
-          <UserMenu />
-        </div>
-        <nav>
-          {tabs.map(([to, label]) => (
-            <NavLink key={to} to={to} end className={({ isActive }) => (isActive ? "active" : "")}>
-              {label}
-            </NavLink>
-          ))}
-        </nav>
-      </header>
-      <main>
-        <Routes>
-          <Route path="/" element={<SendPage />} />
-          <Route path="/carriers" element={<CarriersPage />} />
-          <Route path="/templates" element={<TemplatesPage />} />
-          <Route path="/history" element={<HistoryPage />} />
-          <Route path="/lists" element={<ListsPage />} />
-          <Route path="/team" element={<Navigate to="/settings" replace />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          {m.role === "admin" && <Route path="/admin" element={<AdminPage />} />}
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </main>
-      <SiteFooter />
-    </>
+    <Layout>
+      <Routes>
+        <Route path="/" element={<SendPage />} />
+        <Route path="/carriers" element={<CarriersPage />} />
+        <Route path="/customers" element={<CustomersPage />} />
+        <Route path="/templates" element={<TemplatesPage />} />
+        <Route path="/history" element={<HistoryPage />} />
+        <Route path="/lists" element={<ListsPage />} />
+        <Route path="/team" element={<Navigate to="/settings" replace />} />
+        <Route path="/settings" element={<SettingsPage />} />
+        {m.role === "admin" && <Route path="/admin" element={<AdminPage />} />}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Layout>
   );
 }
 
@@ -137,22 +107,5 @@ export function SiteFooter() {
     <footer className="site-footer">
       <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a>
     </footer>
-  );
-}
-
-function UserMenu() {
-  const { me: m, refresh } = useApp();
-  return (
-    <span className="user-menu">
-      <ThemeToggle />
-      <span className="pill" title={m.email}>
-        {m.picture ? <img src={m.picture} alt="" referrerPolicy="no-referrer" /> : null}
-        {m.name || m.email}
-        {m.role === "admin" && <span className="tag">admin</span>}
-      </span>
-      <button className="btn small" type="button" onClick={() => post("/auth/logout").finally(refresh)}>
-        Sign out
-      </button>
-    </span>
   );
 }

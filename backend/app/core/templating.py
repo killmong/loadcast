@@ -12,7 +12,7 @@ from .htmltools import EMAIL_WRAPPER, extract_inline_images, html_to_text
 
 FIELD_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)(?:\|([^{}<>\n]{0,80}))?\}")
 FILL_ME_RE = re.compile(r"\[(?:your|company)[^\]]*\]", re.I)
-BUILTIN_FIELDS = ("port", "service", "name", "email")
+BUILTIN_FIELDS = ("port", "service", "name", "email", "group", "first_name", "company", "city")
 _BLOCK_TAGS = ("tr", "li", "p", "div")
 
 
@@ -74,8 +74,10 @@ def fill(text, fields, escape=False):
 
 
 def recipient_fields(rec):
-    return {"port": " / ".join(rec["ports"]), "service": ", ".join(rec["services"]),
-            "name": rec["name"], "email": rec["email"]}
+    """Filled in for each person. For customers the group stands where the port is."""
+    return {"port": " / ".join(rec["ports"]), "group": " / ".join(rec["ports"]),
+            "service": ", ".join(rec["services"]), "name": rec["name"], "email": rec["email"],
+            "first_name": rec.get("first_name", ""), "company": rec.get("company", ""), "city": rec.get("city", "")}
 
 
 def render_email(subject_tpl, body_tpl, rec, values=None, signature="", footer=""):

@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { del, get, post, upload, fmtSize, type Field } from "../api";
 import RichEditor, { type RichEditorHandle } from "../components/RichEditor";
 import { useApp } from "../context";
+import { useTemplatesStore } from "../store";
 
 const SIGNATURE = "__signature__";
 type Tpl = { name: string; subject: string; body: string; fields: Field[]; files: { name: string; size: number }[] };
@@ -11,7 +12,12 @@ export default function TemplatesPage() {
   const { me, refresh, toast } = useApp();
   const [params, setParams] = useSearchParams();
   const templates = me.templates || [];
-  const current = params.get("signature") ? SIGNATURE : params.get("new") ? "" : params.get("name") || templates[0] || "";
+  // with no choice in the address, open the template you had open last (or its unsaved draft)
+  const last = useTemplatesStore((s) => s.last);
+  const draftKey = useTemplatesStore((s) => s.key);
+  const remembered = draftKey ?? last;
+  const fallback = remembered === SIGNATURE || remembered === "" && draftKey === "" || templates.includes(remembered) ? remembered : templates[0] || "";
+  const current = params.get("signature") ? SIGNATURE : params.get("new") ? "" : params.get("name") || fallback;
   const [tpl, setTpl] = useState<Tpl | null>(null);
   const [name, setName] = useState("");
   const [subject, setSubject] = useState("");
@@ -27,9 +33,34 @@ export default function TemplatesPage() {
   const isSig = current === SIGNATURE;
   const isNew = current === "";
 
+  // an unsaved edit is kept in the store, so it is still there after visiting another page
+  const saveDraft = (p: { name?: string; subject?: string; body?: string }) => {
+    setDirty(true);
+    useTemplatesStore.getState().set((d) => ({
+      key: current,
+      name: p.name ?? (d.key === current ? d.name : name),
+      subject: p.subject ?? (d.key === current ? d.subject : subject),
+      body: p.body ?? (d.key === current ? d.body : body),
+    }));
+  };
+  const dropDraft = () => useTemplatesStore.getState().set({ key: null, name: "", subject: "", body: "" });
+
   useEffect(() => {
+    useTemplatesStore.getState().set({ last: current });
     setErr("");
     setDirty(false);
+    const draft = useTemplatesStore.getState();
+    if (draft.key === current) {
+      // come back to an unsaved edit
+      setName(draft.name);
+      setSubject(draft.subject);
+      setBody(draft.body);
+      setDirty(true);
+      setLoadedKey("draft" + Date.now());
+      if (current && !isSig) get<Tpl>(`/api/templates/${encodeURIComponent(current)}`).then(setTpl).catch(() => setTpl(null));
+      else setTpl(null);
+      return;
+    }
     if (isSig) {
       get("/api/signature").then((r) => {
         setTpl(null);
@@ -68,6 +99,7 @@ export default function TemplatesPage() {
 
   const go = (key: string) => {
     if (dirty && !window.confirm("You have unsaved changes. Leave without saving?")) return;
+    dropDraft();
     setParams(key === SIGNATURE ? { signature: "1" } : key ? { name: key } : { new: "1" });
   };
 
@@ -76,9 +108,11 @@ export default function TemplatesPage() {
     try {
       if (isSig) {
         await post("/api/signature", { body });
+        dropDraft();
         toast("Signature saved.");
       } else {
         const t = await post<Tpl>("/api/templates", { name, subject, body, old_name: tpl?.name });
+        dropDraft();
         toast(`Template "${t.name}" saved.`);
         setDirty(false);
         await refresh();
@@ -96,6 +130,7 @@ export default function TemplatesPage() {
     if (!tpl || !window.confirm(`Delete the template "${tpl.name}"? This cannot be undone.`)) return;
     try {
       await del(`/api/templates/${encodeURIComponent(tpl.name)}`);
+      dropDraft();
       toast("Template deleted.");
       await refresh();
       setParams({});
@@ -124,10 +159,10 @@ export default function TemplatesPage() {
   };
 
   return (
-    <div className="card">
+    <div className="card panel fill-page">
       <div className="tpl-layout">
         <div>
-          <div className="tpl-list">
+          <div className="tpl-list sticky-list">
             <button type="button" className={isSig ? "active" : ""} onClick={() => go(SIGNATURE)}>✎ My signature</button>
             <hr style={{ border: 0, borderTop: "1px solid var(--line)" }} />
             {templates.map((t) => (
@@ -149,24 +184,24 @@ export default function TemplatesPage() {
             <>
               <label className="field">
                 <span>Template name</span>
-                <input type="text" maxLength={60} value={name} onChange={(e) => { setName(e.target.value); setDirty(true); }} placeholder="e.g. rate_request" />
+                <input type="text" maxLength={60} value={name} onChange={(e) => { setName(e.target.value); saveDraft({ name: e.target.value }); }} placeholder="e.g. rate_request" />
                 {!isNew && <p className="hint">Changing the name saves a new copy and keeps the old one.</p>}
               </label>
               <label className="field">
                 <span>Subject</span>
-                <input type="text" value={subject} onChange={(e) => { setSubject(e.target.value); setDirty(true); }} placeholder="e.g. Rate request - Port of {port} - {equipment}" />
+                <input type="text" value={subject} onChange={(e) => { setSubject(e.target.value); saveDraft({ subject: e.target.value }); }} placeholder="e.g. Rate request - Port of {port} - {equipment}" />
               </label>
             </>
           )}
           <div className="field">
             <span>{isSig ? "Signature" : "Email text"}</span>
-            <RichEditor ref={editor} html={body} resetKey={loadedKey} minHeight={isSig ? 160 : undefined} onChange={(h) => { setBody(h); setDirty(true); }} />
+            <RichEditor ref={editor} html={body} resetKey={loadedKey} minHeight={isSig ? 160 : undefined} onChange={(h) => { setBody(h); saveDraft({ body: h }); }} />
           </div>
           {!isSig && (
             <>
               <div className="insert">
-                Filled in for each carrier:
-                {["{port}", "{service}", "{name|there}", "{email}"].map((x) => (
+                Filled in for each person:
+                {["{name|there}", "{first_name|there}", "{company|your company}", "{city|}", "{port}", "{service}", "{group}", "{email}"].map((x) => (
                   <button key={x} className="btn small" type="button" onClick={() => editor.current?.insertText(x)}>{x}</button>
                 ))}
               </div>
@@ -188,6 +223,7 @@ export default function TemplatesPage() {
                   <li><code>{"{notes|}"}</code> is an <b>optional</b> box: leave it empty and that whole line (or table row) is left out of the email.</li>
                   <li><code>{"{pickup_date|ASAP}"}</code> is optional too: left empty, the email says "ASAP".</li>
                   <li><code>{"{port}"}</code> becomes "Savannah, GA", <code>{"{service}"}</code> becomes "Hazmat".</li>
+                  <li>For customers: <code>{"{first_name}"}</code>, <code>{"{company}"}</code> and <code>{"{city}"}</code> come from the customer list, <code>{"{group}"}</code> is their group. Give them a fallback, e.g. <code>{"{company|your company}"}</code>, for people without one.</li>
                   <li><code>{"{name}"}</code> is the carrier's name when known, so write <code>{"Hi {name|there},"}</code> to get "Hi there," when there is no name.</li>
                 </ul>
               </details>
@@ -218,7 +254,7 @@ export default function TemplatesPage() {
           <div className="actions" style={{ marginTop: 12 }}>
             <button className="btn primary" type="button" onClick={save}>{isSig ? "Save signature" : "Save template"}</button>
             {tpl && <button className="btn danger" type="button" onClick={remove}>Delete template</button>}
-            {dirty && <span className="muted">Unsaved changes</span>}
+            {dirty && <span className="muted">Unsaved changes (kept if you switch pages)</span>}
           </div>
         </div>
       </div>

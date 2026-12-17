@@ -130,6 +130,43 @@ class RemovedCarrier(Base):
     name: Mapped[str] = mapped_column(String(200), default="")
 
 
+class Customer(Base):
+    """A customer contact. `group` is the list it came from (one sheet of a workbook, renamable),
+    so one group can be emailed at a time."""
+    __tablename__ = "customers"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    group: Mapped[str] = mapped_column(String(60))
+    email: Mapped[str] = mapped_column(String(254))
+    name: Mapped[str] = mapped_column(String(200), default="")
+    company: Mapped[str] = mapped_column(String(200), default="")
+    city: Mapped[str] = mapped_column(String(60), default="")
+    __table_args__ = (UniqueConstraint("user_id", "group", "email"),)
+
+
+class CustomerSnapshot(Base):
+    """The customer list as it was before a change, for "Undo last change" (last 20 kept)."""
+    __tablename__ = "customer_snapshots"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    reason: Mapped[str] = mapped_column(String(200), default="")
+    rows: Mapped[list] = mapped_column(JSON)
+
+
+class RemovedCustomer(Base):
+    """Customer rows taken off because the address failed or bounced, so "Put back" can restore them."""
+    __tablename__ = "removed_customers"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    removed_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    group: Mapped[str] = mapped_column(String(60))
+    email: Mapped[str] = mapped_column(String(254), index=True)
+    name: Mapped[str] = mapped_column(String(200), default="")
+    company: Mapped[str] = mapped_column(String(200), default="")
+    city: Mapped[str] = mapped_column(String(60), default="")
+
+
 class Template(Base):
     __tablename__ = "templates"
     id: Mapped[int] = mapped_column(primary_key=True)

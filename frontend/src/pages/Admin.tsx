@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { del, get, post, fmtDate } from "../api";
 import { useApp } from "../context";
+import { useAdminStore } from "../store";
 
 type U = {
   id: number; email: string; name: string; role: string; status: string; how: string; request_note: string;
@@ -17,8 +18,10 @@ const HOW: Record<string, string> = { domain: "company domain", invite: "invited
 export default function AdminPage() {
   const { toast } = useApp();
   const [data, setData] = useState<Data | null>(null);
-  const [emails, setEmails] = useState("");
-  const [note, setNote] = useState("");
+  // the invite form is kept while you visit other pages
+  const { emails, note, set: setForm } = useAdminStore();
+  const setEmails = (emails: string) => setForm({ emails });
+  const setNote = (note: string) => setForm({ note });
   const [events, setEvents] = useState<Event[] | null>(null);
 
   const load = () => get<Data>("/api/admin/users").then(setData).catch((e) => toast(e.message, "err"));

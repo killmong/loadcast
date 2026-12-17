@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { get, post, fmtDate } from "../api";
 import { useApp } from "../context";
+import { useListsStore } from "../store";
 
 type Bad = { id: number; date: string; email: string; what: string; reason: string; ports: string; campaign: string; status: string; status_date: string };
 type Data = { unsubscribes: { email: string; note: string; added: string }[]; bad: Bad[]; can_check_bounces: boolean; bounce_checked_at: string | null };
@@ -15,9 +16,10 @@ const STATUS: Record<string, string> = {
 export default function ListsPage() {
   const { me, refresh, toast } = useApp();
   const [data, setData] = useState<Data | null>(null);
-  const [text, setText] = useState("");
+  const { text, filter, set } = useListsStore();
+  const setText = (text: string) => set({ text });
+  const setFilter = (filter: string) => set({ filter });
   const [checking, setChecking] = useState(false);
-  const [filter, setFilter] = useState("");
 
   const load = () => get<Data>("/api/lists").then(setData).catch((e) => toast(e.message, "err"));
   useEffect(() => {
@@ -39,8 +41,8 @@ export default function ListsPage() {
   const unsub = data.unsubscribes.filter((u) => !filter || u.email.includes(filter.toLowerCase()));
 
   return (
-    <>
-      <div className="card">
+    <div className="two-col">
+      <div className="card panel fill-col">
         <h2>Failed &amp; bounced emails</h2>
         <p className="hint" style={{ marginTop: 0 }}>
           Every carrier address that failed to send, or came back as "Undeliverable", is recorded here and taken off your carrier list,
@@ -68,7 +70,7 @@ export default function ListsPage() {
         {data.bad.length === 0 ? (
           <div className="empty">No failed or bounced addresses.</div>
         ) : (
-          <div className="tablewrap">
+          <div className="tablewrap grow-list">
             <table>
               <thead><tr><th>When</th><th>Email</th><th>What happened</th><th>Status</th><th></th></tr></thead>
               <tbody>
@@ -95,12 +97,12 @@ export default function ListsPage() {
         )}
       </div>
 
-      <div className="card">
+      <div className="card panel fill-col">
         <h2>Do-not-email list</h2>
         <p className="hint" style={{ marginTop: 0 }}>Anyone on this list is never emailed by you, in any campaign. Add carriers who reply "unsubscribe".</p>
         <label className="field" style={{ marginTop: 12 }}>
           <span>Add addresses</span>
-          <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste one or more email addresses" />
+          <textarea style={{ minHeight: 70 }} value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste one or more email addresses" />
         </label>
         <button className="btn primary" type="button" disabled={!text.trim()} onClick={() =>
           act(post("/api/lists/unsubscribes", { text }), (r) => { setText(""); return r.added.length ? `Added ${r.added.length} address(es).` : "Those addresses were already on the list."; })
@@ -112,7 +114,7 @@ export default function ListsPage() {
         {unsub.length === 0 ? (
           <div className="empty">Nobody{filter ? " matches" : " yet"}.</div>
         ) : (
-          <div className="tablewrap">
+          <div className="tablewrap grow-list">
             <table>
               <tbody>
                 {unsub.map((u) => (
@@ -131,6 +133,6 @@ export default function ListsPage() {
           </div>
         )}
       </div>
-    </>
+    </div>
   );
 }

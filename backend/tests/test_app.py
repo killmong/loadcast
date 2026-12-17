@@ -32,7 +32,8 @@ def test_domain_user_gets_in_and_gets_starter_templates(browser):
     assert b.sign_in("ann@sgrlogistics.us") == "/"
     me = b.me()
     assert me["status"] == "active" and me["role"] == "user"
-    assert set(me["templates"]) == {"carrier_intro", "follow_up", "hot_load", "rate_request"}
+    assert set(me["templates"]) == {"carrier_intro", "customer_follow_up", "customer_intro", "follow_up",
+                                  "hot_load", "rate_request"}
 
 
 def test_outsider_waits_for_approval_and_cannot_use_api(browser):

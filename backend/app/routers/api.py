@@ -15,7 +15,7 @@ from ..core.templating import field_info
 from ..db import get_db
 from ..models import SendJob, Upload, User
 from ..security import UserError, active_user, any_user, audit, csrf_token
-from ..services import campaigns, carriers as cr, lists, mailbox, orgs, plans, sender, templates as tp
+from ..services import campaigns, carriers as cr, customers as cu, lists, mailbox, orgs, plans, sender, templates as tp
 
 router = APIRouter(prefix="/api")
 MAX_UPLOAD = 10 * 1024 * 1024
@@ -37,6 +37,7 @@ def me_json(db: Session, user: User):
         return out
     lim = plans.limits(user.org)
     rows = cr.load_rows(db, user)
+    customer_rows = cu.load_rows(db, user)
     job = sender.running_job(db, user)
     out.update({
         "gmail": {"connected": mailbox.is_connected(user), "bounces": lists.can_check_bounces(user),
@@ -50,6 +51,8 @@ def me_json(db: Session, user: User):
         "sent_today": campaigns.sent_today(db, user),
         "has_signature": bool(user.signature),
         "list": cr.summary(rows), "ports": cr.port_counts(rows), "can_undo": cr.can_undo(db, user),
+        "customers": cu.summary(customer_rows), "groups": cu.group_counts(customer_rows),
+        "customers_can_undo": cu.can_undo(db, user), "can_read_replies": lists.can_read_replies(user),
         "templates": tp.list_templates(db, user),
         "running_job": sender.job_json(job),
     })
@@ -265,6 +268,103 @@ def undo(user: User = Depends(active_user), db: Session = Depends(get_db)):
     return {"message": f"Went back to the list as it was before: {snap.reason or 'the last change'}."}
 
 
+# ------------------------------------------------------------------ customer list
+@router.get("/customers")
+def list_customers(q: str = "", group: str = "", offset: int = 0, limit: int = 100,
+                   user: User = Depends(active_user), db: Session = Depends(get_db)):
+    rows = cu.load_rows(db, user)
+    if group:
+        rows = [r for r in rows if r["group"] == group]
+    if q.strip():
+        n = q.strip().casefold()
+        rows = [r for r in rows if any(n in (r[k] or "").casefold() for k in ("email", "name", "company", "city", "group"))]
+    limit = max(1, min(limit, 500))
+    return {"total": len(rows), "rows": rows[offset:offset + limit]}
+
+
+@router.get("/customers/download")
+def download_customers(user: User = Depends(active_user), db: Session = Depends(get_db)):
+    return Response(cu.to_csv(cu.load_rows(db, user)), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="customer_list.csv"'})
+
+
+@router.get("/customers/example")
+def customers_example(user: User = Depends(active_user)):
+    return Response(cu.EXAMPLE_CSV, media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="customer_list_example.csv"'})
+
+
+@router.post("/customers/upload")
+async def upload_customers(file: UploadFile = File(...), user: User = Depends(active_user),
+                           db: Session = Depends(get_db)):
+    raw = await read_upload(file)
+    name = (file.filename or "customers.csv")[-120:]
+    summary = cu.check_upload(db, user, name, raw)
+    up = Upload(id=secrets.token_hex(16), user_id=user.id, name=name, data=raw)
+    db.add(up)
+    campaigns.purge_old_uploads(db)
+    db.commit()
+    return {"upload_id": up.id, **summary}
+
+
+class SheetChoice(BaseModel):
+    sheet: str
+    group: str = ""
+    on: bool = False
+
+
+class CustomersApply(BaseModel):
+    upload_id: str
+    mode: str
+    sheets: list[SheetChoice]
+    add_dnd: bool = True
+
+
+@router.post("/customers/apply")
+def apply_customers(body: CustomersApply, user: User = Depends(active_user), db: Session = Depends(get_db)):
+    up = _pending_upload(db, user, body.upload_id)
+    out = cu.apply_upload(db, user, up.name, up.data, [c.model_dump() for c in body.sheets], body.mode, body.add_dnd)
+    if out["first_time"]:
+        tp.add_missing_seeds(db, user, ("customer_intro", "customer_follow_up"))
+    db.delete(up)
+    db.commit()
+    return out
+
+
+class OneCustomer(BaseModel):
+    email: str
+    group: str
+    name: str = ""
+    company: str = ""
+    city: str = ""
+
+
+@router.post("/customers/add-one")
+def add_customer(body: OneCustomer, user: User = Depends(active_user), db: Session = Depends(get_db)):
+    msg = cu.add_one(db, user, body.email, body.group, body.name, body.company, body.city)
+    db.commit()
+    return {"message": msg}
+
+
+class RemoveCustomer(BaseModel):
+    email: str
+    group: str | None = None
+
+
+@router.post("/customers/remove")
+def remove_customer(body: RemoveCustomer, user: User = Depends(active_user), db: Session = Depends(get_db)):
+    n = cu.remove_one(db, user, body.email, body.group)
+    db.commit()
+    return {"removed": n}
+
+
+@router.post("/customers/undo")
+def undo_customers(user: User = Depends(active_user), db: Session = Depends(get_db)):
+    snap = cu.undo(db, user)
+    db.commit()
+    return {"message": f"Went back to the customer list as it was before: {snap.reason or 'the last change'}."}
+
+
 # ------------------------------------------------------------------ templates
 @router.get("/templates")
 def templates(user: User = Depends(active_user), db: Session = Depends(get_db)):
@@ -336,9 +436,18 @@ async def attach(file: UploadFile = File(...), user: User = Depends(active_user)
     return {"id": up.id, "name": name, "size": len(data)}
 
 
+class FollowUpIn(BaseModel):
+    campaign: str
+    days: int = 3
+    skip_replied: bool = True
+
+
 class SendIn(BaseModel):
-    port: str
+    audience: str = "carriers"   # carriers | customers | follow_up
+    port: str = ""
     services: list[str] = []
+    groups: list[str] = []       # customers
+    follow_up: FollowUpIn | None = None
     template: str
     subject: str = ""          # empty = the template's subject
     campaign: str = ""
@@ -352,7 +461,8 @@ class SendIn(BaseModel):
 
 def _plan(db, user, b: SendIn):
     return campaigns.plan_campaign(db, user, b.port, b.services, b.template, b.campaign, b.limit, b.values,
-                                   b.signature, b.attachments, b.resend, subject=b.subject)
+                                   b.signature, b.attachments, b.resend, subject=b.subject, audience=b.audience,
+                                   groups=b.groups, follow_up=b.follow_up.model_dump() if b.follow_up else None)
 
 
 def _remember_values(db, user, b: SendIn, plan):
@@ -498,6 +608,7 @@ def export(user: User = Depends(active_user), db: Session = Depends(get_db)):
                     "gmail_connected": bool(user.gmail_token)},
         "signature": user.signature,
         "carriers": cr.load_rows(db, user),
+        "customers": cu.load_rows(db, user),
         "templates": [{"name": t.name, "subject": t.subject, "body": t.body, "files": [f.name for f in t.files]}
                       for t in tp.all_templates(db, user)],
         "do_not_email": lists.unsubscribe_rows(db, user),
